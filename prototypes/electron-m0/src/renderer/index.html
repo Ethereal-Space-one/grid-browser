@@ -93,7 +93,10 @@
       <section id="page-recovery" class="page-recovery hidden" aria-labelledby="page-recovery-title">
         <div class="eyebrow">浏览路径</div><h1 id="page-recovery-title" tabindex="-1">正在打开页面</h1>
         <p id="page-recovery-url" class="subline"></p><p id="page-recovery-message" role="status"></p>
-        <button id="reopen-page" type="button">重新打开地址（不重发表单）</button>
+        <div class="page-recovery-actions">
+          <button id="reopen-page" type="button">重新打开地址（不重发表单）</button>
+          <button id="page-recovery-judgment" type="button" hidden>返回本地判断</button>
+        </div>
         <p class="subline">重新打开会访问该地址，页面内容可能变化；不会恢复旧授权或执行 Agent 操作。</p>
       </section>
       <section id="welcome" class="welcome">

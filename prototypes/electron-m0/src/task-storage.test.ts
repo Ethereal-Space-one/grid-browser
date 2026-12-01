@@ -64,6 +64,53 @@ test('restored public text is explicitly re-fetched in a new question version, n
  const {task,question}=await fixture();let reads=0;const p=provider();const original=p.read;p.read=async(...args)=>{reads++;return original(...args);};const restored=new BrowsingSession(p,()=>{},undefined,task);restored.jump(question.entryId);assert.equal(reads,0);await restored.ask('再问适用范围',restored.snapshot().question!.id);assert.equal(reads,1);assert.notEqual(restored.snapshot().entryId,question.entryId);assert.ok(!restored.snapshot().question!.source!.released);restored.jump(question.entryId);assert.equal(restored.snapshot().question!.source!.released,true);
 });
 
+test('a lost citation page points to the exact local judgment, including after a redirect and restart', async () => {
+  const {s} = await fixture();
+  const v1 = s.snapshot(), citation = v1.judgment!.citations[0];
+  s.open(citation.url);
+  s.navigated('https://example.com/redirected', 0, true, 'runtime-visit');
+  const linked = s.snapshot();
+  const restored = new BrowsingSession(provider(), () => {}, undefined, parseTask(s.exportTask()));
+  assert.equal(restored.snapshot().entryId, linked.entryId);
+  assert.equal(restored.snapshot().nativeVisitId, undefined);
+  assert.deepEqual(restored.recoveryJudgment(), {entryId:v1.entryId, status:'saved', version:1});
+  restored.jump(restored.recoveryJudgment()!.entryId);
+  assert.equal(restored.snapshot().judgment!.id, v1.judgment!.id);
+  assert.deepEqual(restored.snapshot().judgment!.citations, v1.judgment!.citations);
+  assert.deepEqual(restored.snapshot().judgment!.citationIds, v1.judgment!.citationIds);
+  assert.equal(restored.recoveryJudgment(), undefined);
+  restored.beginJudgment();
+  const draft = restored.snapshot();
+  restored.open(citation.url);
+  assert.deepEqual(restored.recoveryJudgment(), {entryId:draft.entryId, status:'draft', version:1});
+  restored.removeNode(draft.entryId);
+  assert.equal(restored.recoveryJudgment(), undefined, 'never replace the removed draft with its saved ancestor');
+});
+
+test('unrelated, unselected, hidden, or missing judgment links are not offered', async () => {
+  const {s} = await fixture();
+  const original = s.snapshot(), citation = original.judgment!.citations[0];
+  s.open('https://example.com/unrelated');
+  assert.equal(s.recoveryJudgment(), undefined);
+  s.jump(original.entryId);
+  s.beginJudgment();
+  const draft = s.snapshot().judgment!;
+  s.editJudgment({draftId:draft.draftId, revision:1, text:'不附引文的第二版。', checks:'', citationIds:[]});
+  s.saveJudgment({draftId:draft.draftId, revision:1});
+  s.open(citation.url);
+  assert.equal(s.recoveryJudgment(), undefined, 'candidate citations are not saved citations');
+  s.jump(original.entryId);
+  s.open(citation.url);
+  const page = s.snapshot();
+  s.removeNode(page.entryId);
+  assert.equal(s.recoveryJudgment(), undefined);
+  s.undoRemoval();
+  const missing = s.exportTask();
+  missing.records = missing.records.filter(record => record.key !== `judgment:${original.judgment!.id}`);
+  const restored = new BrowsingSession(provider(), () => {}, undefined, parseTask(missing));
+  assert.equal(restored.recoveryJudgment(), undefined, 'do not offer an evicted judgment record');
+});
+
 test('abrupt child-process exits before and after manifest commit recover only the last committed state',async()=>{
  for(const point of ['data-written','before-manifest','after-manifest','before-cleanup']){const dir=await directory();const {s,task}=await fixture();const original=new TaskRepository(dir);attach(original,task);await original.flush();s.home();const next=s.exportTask();const nextFile=path.join(await directory(),'next.json');await fs.writeFile(nextFile,JSON.stringify(next));
  const code=`const fs=require('node:fs');const {TaskRepository}=require(${JSON.stringify(path.join(__dirname,'storage/task-repository.js'))});(async()=>{const r=new TaskRepository(${JSON.stringify(dir)},()=>{},{checkpoint:async p=>{if(p===${JSON.stringify(point)})process.exit(77);}});await r.load();r.receive(JSON.parse(fs.readFileSync(${JSON.stringify(nextFile)},'utf8')));await r.flush();process.exit(2);})()`;

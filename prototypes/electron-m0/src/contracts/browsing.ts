@@ -69,6 +69,7 @@ export type BrowsingPath = Readonly<{
 export type Pending = Readonly<{ id: string; nodeId: string; kind: ContentKind }>;
 export type PageRecovery = Readonly<{
   id: string; nodeId: string; url: string; kind: 'loading' | 'history-lost' | 'submission' | 'failed'; message: string;
+  judgment?: Readonly<{ entryId: string; status: 'draft' | 'saved'; version: number }>;
 }>;
 export type BrowsingState = Readonly<{
   ownerId: string; revision: number; scene: Scene; mode: 'home' | 'results' | 'page' | 'reading' | 'question' | 'comparison' | 'judgment'; value: string;

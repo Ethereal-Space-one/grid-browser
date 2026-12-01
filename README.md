@@ -6,8 +6,7 @@ Grid 是从用户意图出发的开源浏览器：让人更快找到、理解并
 
 ## 第一次试用：先选版本
 
-- **直接打开应用（Apple Silicon Mac）**：在 [v0.2.0 开发者预览](https://github.com/Ethereal-Space-one/grid-browser/releases/tag/v0.2.0) 的 Assets 下载 `Grid-0.2.0-mac-arm64.zip`，不要选 Source code。这个包未公证，不包含 0.2.1 的改动。
-- **体验 0.2.1 的资料对照与引文返回**：这是[源码预览分支](https://github.com/Ethereal-Space-one/grid-browser/tree/release/v0.2.1)，不是 0.2.0 的下载包。安装 Node.js 22.12+ 后，从一个新目录开始：
+**推荐试用 0.2.1。** 从[源码预览分支](https://github.com/Ethereal-Space-one/grid-browser/tree/release/v0.2.1)启动。这个版本修正了打开总结或问题面板时网页阅读位置可能跳动的问题。安装 Node.js 22.12+ 后，从一个新目录开始：
 
 ```sh
 git clone --branch release/v0.2.1 --single-branch https://github.com/Ethereal-Space-one/grid-browser.git grid-preview
@@ -19,7 +18,9 @@ npm start
 
 第一次打开无需 API key。跟随[试用指南里的本地网页例子](https://github.com/Ethereal-Space-one/grid-browser/blob/release/v0.2.1/docs/TRY_GRID_0.2.1.md)试一次打开网页、进入第二页和返回；只有搜索、公开正文提取和模型问答等服务功能才需要 key。
 
-本页以下内容对应 `main` 的早期实验。Swift/WebKit 是已冻结的对照样机，不是上面两个 Electron 预览的启动步骤。
+**旧包只供回看。** [v0.2.0 Apple 芯片预览包](https://github.com/Ethereal-Space-one/grid-browser/releases/tag/v0.2.0) 保持原样，不包含此次修复。若要试读修复后的版本，请使用上面的 0.2.1 源码；GitHub Releases 暂无 0.2.1 安装包。
+
+本页以下内容对应 `main` 的早期实验。Swift/WebKit 是已冻结的对照样机，不是 0.2.1 Electron 预览的启动步骤。
 
 ## 当前限制与下一步
 

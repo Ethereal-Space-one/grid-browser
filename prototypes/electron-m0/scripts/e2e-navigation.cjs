@@ -28,9 +28,37 @@ app.whenReady().then(async () => {
   let client; let stage = 'startup';
   const win = BrowserWindow.getAllWindows()[0]; const ui = code => win.webContents.executeJavaScript(code);
   const state = () => ui('window.grid.state()');
-  const view = () => win.contentView.children.find(v => v.webContents && /^https?:/.test(v.webContents.getURL()))?.webContents;
+  const surface = () => win.contentView.children.find(v => v.webContents && /^https?:/.test(v.webContents.getURL()));
+  const view = () => surface()?.webContents;
   const jump = async id => { const s = await state(); await ui(`window.grid.jump(${JSON.stringify(id)},${JSON.stringify(s.ownerId)},${JSON.stringify(s.entryId)})`); };
   const stable = url => until(async () => { const s = await state(); return s.mode === 'page' && !s.pageRecovery && s.value === url && view() && !view().isLoadingMainFrame(); }, 'stable ' + url);
+  async function grantPage() {
+    const s = await state();
+    assert.ok(s.agentTarget && s.agent.page, 'current Grid window must own a stable document');
+    assert.equal(s.agent.connections.length, 1);
+    const connection = s.agent.connections[0], doc = s.agent.page.documentId;
+    assert.equal(connection.authorized, false, 'a new visit starts without a grant');
+    if (!s.agentPanelOpen) await ui('document.querySelector("#agent-toggle").click()');
+    const selector = JSON.stringify('#agent-connections button[data-connection-id="' + connection.id + '"]');
+    await until(() => ui(`(() => { const b = document.querySelector(${selector}); return b && !b.disabled && b.getClientRects().length > 0; })()`), 'visible grant control');
+    await ui(`document.querySelector(${selector}).click()`);
+    await until(async () => {
+      const { agent } = await state();
+      return agent.page?.documentId === doc && agent.connections.some(c => c.id === connection.id && c.authorized);
+    }, 'grant for the selected document');
+    return doc;
+  }
+  async function assertSnapshot(call, doc) {
+    // Opening the Agent panel invalidates chrome layout. The host hides the native
+    // surface until the latest measurement is applied; old nonzero bounds alone are not readiness.
+    await until(() => {
+      const page = surface();
+      return page?.getVisible() && page.getBounds().height > 0 && !page.webContents.isLoadingMainFrame();
+    }, 'measured and visible native document');
+    const response = await call('grid_page_snapshot');
+    assert.ok(!response.isError, JSON.stringify(response.content));
+    assert.equal(JSON.parse(response.content[0].text).documentId, doc);
+  }
   const passed = name => { report.push(name); console.log(JSON.stringify({ stage: name, status: 'passed' })); };
   try {
     await new Promise(resolve => fixture.listen(0, '127.0.0.1', resolve)); const base = 'http://127.0.0.1:' + fixture.address().port;
@@ -66,9 +94,9 @@ app.whenReady().then(async () => {
     client = new Client({ name: 'Navigation synthetic client', version: '1.0' });
     await client.connect(new StdioClientTransport({ command: config.command, args: config.args, stderr: 'pipe' }));
     const call = name => client.callTool({ name, arguments: {} });
-    await call('grid_connection_status');
-    await ui('window.grid.state().then(s=>window.grid.agentGrant(s.agent.connections[0].id,s.agent.page.documentId))');
-    assert.ok(!(await call('grid_page_snapshot')).isError);
+    const status = await call('grid_connection_status');
+    assert.ok(!status.isError, JSON.stringify(status.content));
+    await assertSnapshot(call, await grantPage());
     const beforeLost = traffic.length;
     await jump(c);
     assert.equal((await state()).entryId, c); assert.equal((await state()).pageRecovery.kind, 'history-lost');
@@ -237,13 +265,12 @@ app.whenReady().then(async () => {
     await ui(`window.grid.tabNew(${JSON.stringify(base + '/background')})`); await stable(base + '/background');
     const background = view();
     await ui(`window.grid.tabSelect(${JSON.stringify(foreground)})`); await stable(base + '/with-frame');
-    await ui('window.grid.state().then(s=>window.grid.agentGrant(s.agent.connections[0].id,s.agent.page.documentId))');
-    const foregroundDocument = (await state()).agent.page.documentId;
+    const foregroundDocument = await grantPage();
     await background.executeJavaScript('location.href="/background-next"');
     await until(() => background.getURL().endsWith('/background-next') && !background.isLoadingMainFrame());
     assert.equal((await state()).entryId, frameNode);
     assert.equal((await state()).agent.page.documentId, foregroundDocument);
-    assert.ok(!(await call('grid_page_snapshot')).isError);
+    await assertSnapshot(call, foregroundDocument);
     passed('background-navigation-does-not-revoke-or-replace-the-visible-document');
     writeFileSync(path.join(directory, 'navigation-e2e-report.json'), JSON.stringify({ status: 'passed', report, posts,
       network: 'loopback synthetic websites; synthetic Search/Fetch; real MCP', scope: 'runtime navigation; no persistence or map UI' }, null, 2));

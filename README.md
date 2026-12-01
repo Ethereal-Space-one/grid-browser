@@ -2,7 +2,7 @@
 
 Grid 是从用户意图出发的开源浏览器：让人更快找到、理解并使用真实网页，同时始终掌控方向。当前仍处 **T0/G1 对照实验**，不是可日用的正式浏览器。产品原型采用 Electron/Chromium，首发面向 macOS 开发者；现有 Swift/WebKit 样机已冻结，仅保留历史对照。
 
-从 [PLAN.md](./PLAN.md) 的用户目标开始，技术路线和验收门槛见 [TECHNICAL_PLAN.md](./TECHNICAL_PLAN.md)。Grid 早期使用 Lattice 开发代号；实验性 `.lattice` 证据格式是独立的按需能力。
+**[先选一个试用版本](#第一次试用先选版本)**
 
 ## 第一次试用：先选版本
 
@@ -21,7 +21,18 @@ npm start
 
 本页以下内容对应 `main` 的早期实验。Swift/WebKit 是已冻结的对照样机，不是上面两个 Electron 预览的启动步骤。
 
+## 当前限制与下一步
+
+Swift 样机搜索使用外部 Bing 页面；录制数据搜索原型尚未接入样机地址栏。Electron 首个切片已用真实 key 跑通一次搜索、Fetch 阅读、原页打开及返回结果，见[搜索实测](./docs/SMOKE_ELECTRON_2026-11-02.md)；这不替代 T2 搜索闭环。本机 MCP 只读桥接、用户授权/撤销和 JSON 读取回执已通过[官方 SDK 客户端实测](./docs/SMOKE_MCP_2026-11-02.md)，具体 AI 编程工具的首次接入体验还待验证。Agent 写动作、预览和接管未实现；V01–V02 的媒体与会议任务尚未实测。完整 Chromium 构建、证据格式和安全更新通道尚未完成。下一步验证真实宿主接入，再推进可接管动作和开发者任务基线；正式安全模型另行验收。
+
+## 文档与版本
+
+[产品方向](PLAN.md) · [技术路线和验收门槛](TECHNICAL_PLAN.md) · [版本记录](https://github.com/Ethereal-Space-one/grid-browser/releases)。Grid 的早期代号是 Lattice；实验性 `.lattice` 证据格式是独立的按需能力。
+
 ## 当前代码
+
+<details>
+<summary>展开：开发资产与测试夹具</summary>
 
 - `Sources/GridCore/OmniboxIntent.swift`：网址与查询分流；网址不调用模型，查询走明确的搜索回退。
 - `Sources/GridBrowserProbe/main.swift`：已冻结的 Swift 6/AppKit/WebKit 对照样机，包含地址栏、前进后退、重载、标签和真实网页。
@@ -35,7 +46,12 @@ npm start
 - `scripts/build-chromium-g1.sh`：在固定 stable 提交上同步 DEPS、生成独立 GN 配置并构建 `chrome`；完整复现步骤见 [Chromium G1 构建说明](./docs/BUILD_CHROMIUM.md)。本仓库不包含 Chromium 源码、工具链或构建产物。
 - `scripts/smoke-chromium-g1.sh`：构建完成后用临时资料档启动 Chromium，验证本地页面能被渲染。
 
+</details>
+
 ## 在 macOS 运行历史 Swift 样机
+
+<details>
+<summary>展开：冻结样机的启动与测试方式</summary>
 
 需要 macOS 14+ 与 Xcode/Swift 6 工具链。
 
@@ -56,6 +72,4 @@ python3 scripts/serve-fixtures.py
 
 搜索交互原型可直接用浏览器打开 `prototypes/search-lab/index.html`。它只演示“结果先出现、总结随后填入固定位置、原页可打开”和失败回退；不能用它测检索质量或 AI 准确性。
 
-## 当前限制与下一步
-
-Swift 样机搜索使用外部 Bing 页面；录制数据搜索原型尚未接入样机地址栏。Electron 首个切片已用真实 key 跑通一次搜索、Fetch 阅读、原页打开及返回结果，见[搜索实测](./docs/SMOKE_ELECTRON_2026-11-02.md)；这不替代 T2 搜索闭环。本机 MCP 只读桥接、用户授权/撤销和 JSON 读取回执已通过[官方 SDK 客户端实测](./docs/SMOKE_MCP_2026-11-02.md)，具体 AI 编程工具的首次接入体验还待验证。Agent 写动作、预览和接管未实现；V01–V02 的媒体与会议任务尚未实测。完整 Chromium 构建、证据格式和安全更新通道尚未完成。下一步验证真实宿主接入，再推进可接管动作和开发者任务基线；正式安全模型另行验收。
+</details>

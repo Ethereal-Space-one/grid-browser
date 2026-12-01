@@ -75,6 +75,13 @@ export class NavigationStore {
   }
   current(): NavigationEntry { return this.read(this.active(), true); }
   get(id: string): NavigationEntry | undefined { const entry = this.entry(id); return entry && this.read(entry); }
+  retainedParent(): NavigationEntry | undefined {
+    const current = this.active();
+    const parent = current.parentId ? this.entry(current.parentId) : undefined;
+    // Unlike Back or the map, a contextual return must not skip a removed parent.
+    if (!current.recorded || current.removed || !parent?.recorded || parent.removed) return;
+    return this.read(parent);
+  }
   canRecord(): boolean { return this.entries.size < this.nodeLimit; }
   canHoldJudgment(value: Judgment, replacing: boolean): boolean {
     const currentKey = this.active().references.judgment;

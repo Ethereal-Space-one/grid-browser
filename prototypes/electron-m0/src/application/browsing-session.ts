@@ -5,7 +5,7 @@ import { argument } from '../contracts/browsing';
 import type { ComparisonAnalysis, ComparisonRecord, ComparisonRequest, ComparisonSelector, ComparisonSource } from '../contracts/comparison';
 import { comparisonScope } from '../contracts/comparison';
 import { checkedUrl } from '../intent';
-import type { BrowsingState, Extraction, NavigationStep, Pending, Presentation, QueryContext, ReadingDocument, Scene, SearchHit, SearchResponse } from '../contracts/browsing';
+import type { BrowsingState, Extraction, NavigationStep, PageRecovery, Pending, Presentation, QueryContext, ReadingDocument, Scene, SearchHit, SearchResponse } from '../contracts/browsing';
 import { questionSource, summarySources, type GroundedText, type ModelRequest, type PageQuestion } from '../contracts/understanding';
 import { sceneSearch } from '../scenes';
 import { randomUUID } from 'node:crypto';
@@ -39,6 +39,17 @@ export class BrowsingSession {
     const entry = this.navigation.get(origin.entryId), j = entry?.content.mode === 'judgment' && entry.content.judgment;
     return Boolean(j && j.id === origin.recordId && j.revision === origin.revision && j.citations.some(c => c.id === origin.citationId
       && (j.status === 'draft' || j.citationIds.includes(c.id))));
+  }
+  recoveryJudgment(): PageRecovery['judgment'] {
+    if (this.disposed || this.current.mode !== 'page') return;
+    const page = this.navigation.get(this.current.entryId);
+    const parent = this.navigation.retainedParent();
+    const j = parent?.content.mode === 'judgment' ? parent.content.judgment : undefined;
+    // The original request remains in the page step even if the loaded URL redirects.
+    // Only use this relationship for a local jump; it grants no page access or quote lease.
+    if (page?.step.kind !== 'page' || !parent || !j ||
+      !j.citations.some(c => c.url === page.step.target && (j.status === 'draft' || j.citationIds.includes(c.id)))) return;
+    return Object.freeze({ entryId: parent.id, status: j.status, version: j.version });
   }
   navigationTarget(direction: -1 | 1) { return this.navigation.navigationTarget(direction); }
   explorationTitle() { return this.navigation.explorationTitle(); }

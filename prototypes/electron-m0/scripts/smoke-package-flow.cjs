@@ -106,13 +106,29 @@ async function screenshot(page, filename) {
     const draft = session.snapshot().judgment;
     session.editJudgment({ draftId: draft.draftId, revision: 1, text: '我的合成判断：先区分账户类型。', checks: '核对原页更新日期。', citationIds: [draft.citations[0].id] });
     session.saveJudgment({ draftId: draft.draftId, revision: session.snapshot().judgment.revision }); const v1 = session.snapshot();
+    const selectedCitation = v1.judgment.citations[0];
+    // Simulate quitting from a recorded original-page position, not a live page or granted document.
+    session.open(selectedCitation.url);
+    const stoppedPage = session.snapshot();
     const repository = new TaskRepository(path.join(profile, 'tasks-v1')); repository.receive(session.exportTask());
     repository.setWorkspace({ windows: [{ paths: [v1.path.id], selected: v1.path.id }], active: 0 }); await repository.flush();
     const build = JSON.parse(await fs.readFile(path.join(bundle, 'Contents/Resources/app/build-info.json'), 'utf8'));
     running = await launch(profile); const ui = code => running.page.evaluate(code); const state = () => ui('window.grid.state()');
     const click = id => ui(`document.getElementById(${JSON.stringify(id)}).click()`);
     const jump = async id => { const s = await state(); await ui(`window.grid.jump(${JSON.stringify(id)},${JSON.stringify(s.ownerId)},${JSON.stringify(s.entryId)})`); };
-    await until(async () => (await state()).judgment?.version === 1, 'saved version');
+    await until(async () => (await state()).pageRecovery?.judgment?.entryId === v1.entryId, 'recorded citation page recovery');
+    assert.equal((await state()).entryId, stoppedPage.entryId);
+    assert.equal((await state()).pageRecovery.kind, 'history-lost');
+    assert.equal((await state()).quoteLocator, undefined);
+    assert.equal((await state()).agent?.page, undefined);
+    assert.ok((await running.browser.send('Target.getTargets')).targetInfos.every(info => info.url !== selectedCitation.url));
+    await until(() => ui('document.querySelector("#page-recovery-judgment").textContent.includes("v1")'), 'local judgment action');
+    await click('page-recovery-judgment');
+    await until(async () => (await state()).judgment?.id === v1.judgment.id, 'same saved judgment via recovery');
+    assert.equal(await ui('document.querySelectorAll("#judgment-references .judgment-citation-entry").length'), 1);
+    assert.equal(await ui('document.querySelector("#judgment-references q").textContent'), selectedCitation.quote);
+    assert.ok(await ui('document.querySelector("#judgment-references .judgment-caption").textContent.includes("非网站当前内容")'));
+    assert.ok((await running.browser.send('Target.getTargets')).targetInfos.every(info => info.url !== selectedCitation.url));
     assert.notEqual((await state()).ownerId, v1.ownerId); assert.equal((await state()).keyReady, false);
     await jump(results.entryId); assert.equal(await ui('document.querySelectorAll("#result-list article").length'), 2);
     assert.equal(await ui('document.querySelector("#summary-slot").dataset.expanded'), 'false');
@@ -124,6 +140,8 @@ async function screenshot(page, filename) {
     // Choosing B changes only the selected forward branch; A and its question remain available.
     await jump(readingB.entryId); await jump(results.entryId); await ui('window.grid.forward()'); assert.equal((await state()).entryId, readingB.entryId);
     await jump(comparison.entryId); assert.ok((await state()).comparison.sources.every(s => s.source.released));
+    assert.deepEqual((await state()).comparison.sources.map(s => [s.url, s.source.readingId]),
+      comparison.comparison.sources.map(s => [s.url, s.source.readingId]));
     await screenshot(running.page, 'package-flow-comparison.png'); await jump(v1.entryId);
     await click('judgment-revise'); await until(async () => (await state()).judgment?.status === 'draft', 'revision draft');
     await ui('(()=>{const t=document.querySelector("#judgment-text");t.value="我的合成判断：修订后仍先核对账户类型。";t.dispatchEvent(new Event("input",{bubbles:true}));})()');
@@ -143,7 +161,7 @@ async function screenshot(page, filename) {
     await quit(running, 'second'); running = undefined;
     const reader = new TaskRepository(path.join(profile, 'tasks-v1')); await reader.load(); const restored = JSON.stringify(reader.get(v1.path.id));
     assert.ok(!restored.includes('RAW_BODY_NOT_PERSISTED_96')); assert.ok(restored.includes('留到下次继续的问题'));
-    const report = { status: 'passed', build, launches: 2, seedProviderCalls: calls, steps: ['bundled UI and preload', 'results and both branches', 'question draft', 'fixed comparison sources', 'UI revision v2', 'graceful quit and fresh process', 'old judgment v1', 'record query titles'], scope: 'synthetic seeded task; no personal key or live provider, no human content-quality claim' };
+    const report = { status: 'passed', build, launches: 2, seedProviderCalls: calls, steps: ['bundled UI and preload', 'lost original page returns to exact judgment without a request', 'selected saved citation distinguished from website', 'results and both branches', 'question draft', 'fixed comparison sources', 'UI revision v2', 'graceful quit and fresh process', 'old judgment v1', 'record query titles'], scope: 'synthetic seeded task; no personal key or live provider, no human content-quality claim' };
     await fs.writeFile(path.join(output, 'package-flow-report.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report));
   } catch (error) {
     console.error(error.stack); process.exitCode = 1;

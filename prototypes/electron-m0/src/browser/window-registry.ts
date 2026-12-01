@@ -477,11 +477,13 @@ export class WindowHost {
     const tab = this.active; const s = tab.browsing.snapshot();
     const raw = this.registry.bridge()?.state();
     const agentTarget = this.registry.target === this;
+    const recovery = tab.recovery;
+    const judgment = recovery?.kind === 'history-lost' && recovery.nodeId === s.entryId ? tab.browsing.recoveryJudgment() : undefined;
     return { ...s, windowId: this.win.id, activeTabId: tab.id, revision: this.registry.revision,
       tabs: this.tabs.all().map(t => ({ id: t.id, title: t.label(), mode: t.browsing.snapshot().mode, pending: Boolean(t.browsing.snapshot().pending) })),
       keyReady: this.registry.keyReady(), hasResults: Boolean(s.searchContext), agentPanelOpen: this.agentPanelOpen, agentTarget,
       storage: { ...this.registry.storageState(), persistent: tab.persistent }, storagePanelOpen: this.storagePanelOpen,
-      quoteLocator: tab.quoteState(), companion:tab.companion(), pageRecovery: tab.recovery, pathMapOpen: tab.pathMapOpen, layoutId: this.layoutId,
+      quoteLocator: tab.quoteState(), companion:tab.companion(), pageRecovery: judgment && recovery ? { ...recovery, judgment } : recovery, pathMapOpen: tab.pathMapOpen, layoutId: this.layoutId,
       action: tab.action.state(), agent: raw && (agentTarget ? raw : { ...raw, page: undefined, connections: raw.connections.map(c => ({ ...c, authorized: false })) }) };
   }
   publish() { if (this.ready && !this.disposed && !this.win.isDestroyed() && this.tabs.active()) { this.win.webContents.send('grid:state', this.state()); this.map.publish(); } }

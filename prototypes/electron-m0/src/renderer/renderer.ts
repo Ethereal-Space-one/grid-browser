@@ -212,6 +212,16 @@ document.querySelector<HTMLButtonElement>('#reopen-page')!.addEventListener('cli
   const state = renderedState; const recovery = state?.pageRecovery;
   if (state && recovery) void work(() => grid.reopenPage(state.entryId, state.ownerId, recovery.id));
 });
+const recoveryJudgment = document.querySelector<HTMLButtonElement>('#page-recovery-judgment')!;
+recoveryJudgment.addEventListener('click', () => {
+  const state = renderedState, recovery = state?.pageRecovery, judgment = recovery?.judgment;
+  if (!state || !recovery || recovery.nodeId !== state.entryId || !judgment) return;
+  void work(async () => {
+    await grid.jump(judgment.entryId, state.ownerId, state.entryId);
+    const next = renderedState;
+    if (next?.ownerId === state.ownerId && next.entryId === judgment.entryId) document.querySelector<HTMLElement>('#judgment-title')!.focus();
+  });
+});
 document.querySelector<HTMLButtonElement>('#home')!.addEventListener('click', () => { void work(async () => { const owner = renderedState?.ownerId; await savePresentation(); await grid.home(owner); }); });
 document.querySelector('#action-preview')!.addEventListener('click', () => { void work(() => grid.actionPreview(document.querySelector<HTMLInputElement>('#action-value')!.value, renderedState?.ownerId)); });
 document.querySelector('#action-confirm')!.addEventListener('click', () => { void work(() => grid.actionConfirm(actionId, renderedState?.ownerId)); });
@@ -287,11 +297,14 @@ function renderState(state: State): void {
   understanding.render(state);
   measureChrome();
   document.querySelector('#page-recovery')!.classList.toggle('hidden', !recovery);
+  recoveryJudgment.hidden = !recovery?.judgment;
   if (recovery) {
     document.querySelector('#page-recovery-title')!.textContent = recovery.kind === 'loading' ? '正在打开页面' : recovery.kind === 'submission' ? '此页面未重新提交' : '需要重新打开页面';
     document.querySelector('#page-recovery-url')!.textContent = recovery.url;
     document.querySelector('#page-recovery-message')!.textContent = recovery.message;
     document.querySelector<HTMLButtonElement>('#reopen-page')!.disabled = recovery.kind === 'loading';
+    if (recovery.judgment) recoveryJudgment.textContent = recovery.judgment.status === 'saved'
+      ? `返回本地判断 · v${recovery.judgment.version}` : '返回本地判断草稿';
   }
   renderTabs(state);
   renderAgent(state);

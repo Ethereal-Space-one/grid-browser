@@ -35,7 +35,16 @@ app.whenReady().then(async()=>{const win=BrowserWindow.getAllWindows()[0],ui=c=>
   await nativeWeb.executeJavaScript('document.querySelector("#note").value="DO_NOT_SEND_PRIVATE";scrollTo(0,240)');const webState=()=>nativeWeb.executeJavaScript('({note:document.querySelector("#note").value,scroll:scrollY})');const initial=await webState();
   saved('result-title-opens-native-page');
   await until(()=>Boolean(map()));await command('open');assert.equal((await state()).pathMapOpen,true);
-  stage='summary';const count=first.path.nodes.length;held=hold();const summaryCalls=modelCount();await click('summarize-page');await until(()=>modelCount()>summaryCalls);await paint();const summaryBounds=viewFor(nativeWeb).getBounds();const pendingSummary=held;held=undefined;pendingSummary.resolve(answer());await until(async()=>Boolean((await state()).summary?.searchId.startsWith('page:')));await paint();assert.deepEqual(viewFor(nativeWeb).getBounds(),summaryBounds,'completing summary does not move the website');
+  stage='summary';const count=first.path.nodes.length;held=hold();const summaryCalls=modelCount();await click('summarize-page');
+  // Renderer animation frames don't wait for the native view's async resize.
+  const summaryLayout=async busy=>{
+   const layout=await ui(`(()=>{const panel=document.querySelector('#page-summary');return !panel.hidden && panel.getAttribute('aria-busy')===${JSON.stringify(String(busy))} ? document.querySelector('#browser-chrome').getBoundingClientRect().bottom : null})()`);
+   return layout!==null && viewFor(nativeWeb)?.getBounds().y===Math.ceil(layout*win.webContents.getZoomFactor());
+  };
+  await until(async()=>modelCount()>summaryCalls&&await summaryLayout(true),'pending summary native layout');
+  const summaryBounds=viewFor(nativeWeb).getBounds();const pendingSummary=held;held=undefined;pendingSummary.resolve(answer());
+  await until(async()=>Boolean((await state()).summary?.searchId.startsWith('page:'))&&await summaryLayout(false),'completed summary native layout');
+  assert.deepEqual(viewFor(nativeWeb).getBounds(),summaryBounds,'completing summary does not move the website');
   assert.equal((await state()).pathMapOpen,true,'summary preserves the user-opened map');assert.equal((await state()).path.nodes.length,count);assert.deepEqual(await webState(),initial);assert.ok(!JSON.stringify(calls).includes('DO_NOT_SEND_PRIVATE'));await snap('reading-flow-summary');saved('explicit-page-summary-preserves-document-input-and-scroll-public-text-only');
   const evidenceBounds=viewFor(nativeWeb).getBounds();await ui('document.querySelector(".page-summary-evidence").open=true');await paint();assert.equal(await ui('document.querySelector("#page-summary-citations blockquote").textContent'),'屏幕尺寸不能单独决定阅读舒适度。');assert.deepEqual(viewFor(nativeWeb).getBounds(),evidenceBounds,'opening excerpt never expands page summary');await ui('document.querySelector(".page-source-details").open=true');await paint();assert.deepEqual(viewFor(nativeWeb).getBounds(),evidenceBounds,'opening provenance stays within summary budget');
   await click('page-summary-close');await click('ask-page');await until(async()=>Boolean((await state()).companion));await paint();

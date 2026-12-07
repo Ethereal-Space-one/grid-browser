@@ -3,6 +3,7 @@ import type { GridApi, State } from './contracts/browsing';
 
 contextBridge.exposeInMainWorld('grid', {
   storagePanel: open => ipcRenderer.invoke('grid:storage-panel', open),
+  storageRecover: () => ipcRenderer.invoke('grid:storage-recover'),
   storageFlush: () => ipcRenderer.invoke('grid:storage-flush'),
   storageRestore: (id, resume) => ipcRenderer.invoke('grid:storage-restore', id, resume),
   storageDelete: id => ipcRenderer.invoke('grid:storage-delete', id),

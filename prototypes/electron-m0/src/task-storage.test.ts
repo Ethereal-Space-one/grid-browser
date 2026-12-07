@@ -80,3 +80,48 @@ test('catalog count and aggregate byte quotas reject new commits without deletin
  await assert.rejects(r.flush());assert.equal(r.state().status,'error');assert.deepEqual(await fs.readFile(path.join(dir,'manifest.json')),committed);const reader=new TaskRepository(dir);await reader.load();assert.equal(reader.state().paths.length,1);assert.equal(reader.get(task.id).id,task.id);
  }
 });
+
+import { RecoverySelection, selectedProfile } from './storage/recovery-profile';
+async function recoveryFixture(){
+  const base=await directory(), src=path.join(base,'tasks-v1'), repo=new TaskRepository(src);
+  const tasks=await Promise.all([fixture(),fixture(),fixture(),fixture()]);
+  for(const {task} of tasks)repo.receive(task);
+  const ids=tasks.map(f=>f.task.id);
+  repo.setWorkspace({windows:[{paths:ids.slice(0,1),selected:ids[0]},{paths:ids.slice(1),selected:ids[2]}],active:1});await repo.flush();
+  const corrupt=path.join(src,'gen-'+repo.state().generation,ids[2]+'.json');await fs.writeFile(corrupt,'broken');
+  await fs.writeFile(path.join(base,'mcp-connection.json'),'fixture-policy-only');await fs.mkdir(path.join(base,'Partitions'));await fs.writeFile(path.join(base,'Partitions','cookie'),'fixture-cookie-only');
+  const source=new TaskRepository(src);await source.load();return {base,src,source,ids,tasks};
+}
+test('opt-in recovery validates bytes, keeps neighboring focus in active window and never copies browser or MCP state',async t=>{
+  const {base,src,source,ids}=await recoveryFixture();t.after(()=>fs.rm(base,{recursive:true,force:true}));
+  const before=await allText(src);assert.equal(source.readOnly,true);assert.equal(selectedProfile(base),base);
+  const newProfile=await new RecoverySelection(base,base).activate(source);assert.equal(selectedProfile(base),newProfile);
+  assert.deepEqual(await fs.readdir(newProfile),['tasks-v1']);assert.equal((await allText(newProfile)).includes('fixture-'),false);
+  for(let n=0;n<2;n++) {const actual=new TaskRepository(path.join(selectedProfile(base),'tasks-v1'));const w=await actual.load();
+    assert.equal(actual.state().status,'saved');assert.equal(w.active,1);assert.deepEqual(w.windows[1],{paths:[ids[1],ids[3]],selected:ids[3]});assert.deepEqual(actual.get(ids[0]),source.get(ids[0]));assert.throws(()=>actual.get(ids[2]));}
+  assert.equal(await allText(src),before);
+});
+test('pre-rename failure preserves selection; post-rename failure retries the same workspace',async t=>{
+  const {base,src,source}=await recoveryFixture();t.after(()=>fs.rm(base,{recursive:true,force:true}));
+  const before=await allText(src);let failBefore=true,failAfter=false;
+  const c=new RecoverySelection(base,base,async dir=>{if(dir!==base&&failBefore||dir===base&&failAfter)throw Error('synthetic disk sync failed');});
+  await assert.rejects(c.activate(source),/sync failed/);assert.equal(selectedProfile(base),base);assert.deepEqual((await fs.readdir(base)).filter(n=>n.startsWith('recovery-')),[]);
+  failBefore=false;failAfter=true;await assert.rejects(c.activate(source),/sync failed/);const selected=selectedProfile(base);assert.notEqual(selected,base);
+  failAfter=false;assert.equal(await c.activate(source),selected);assert.deepEqual((await fs.readdir(base)).filter(n=>n.startsWith('recovery-')),[path.basename(selected)]);assert.equal(await allText(src),before);
+});
+test('unreadable catalog can start a blank verified profile; missing selected workspace never silently reopens old data',async t=>{
+  const {base,src}=await recoveryFixture();t.after(()=>fs.rm(base,{recursive:true,force:true}));
+  await fs.writeFile(path.join(src,'manifest.json'),'{');const broken=new TaskRepository(src);await broken.load();assert.equal(broken.state().paths.length,0);
+  const next=await new RecoverySelection(base,base).activate(broken);
+  const reopened=new TaskRepository(path.join(next,'tasks-v1'));assert.deepEqual(await reopened.load(),{windows:[],active:0});assert.equal(reopened.state().status,'saved');
+  await fs.rename(next,next+'.saved');assert.throws(()=>selectedProfile(base));assert.equal(await fs.readFile(path.join(src,'manifest.json'),'utf8'),'{');
+});
+test('healthy sources may not be copied through the recovery action',async t=>{
+  const base=await directory();t.after(()=>fs.rm(base,{recursive:true,force:true}));const r=new TaskRepository(path.join(base,'tasks-v1'));await r.load();
+  await assert.rejects(new RecoverySelection(base,base).activate(r),/受保护/);assert.deepEqual(await fs.readdir(base),[]);
+});
+
+test('selection rejects an unexpected profile symlink before starting the browser', {skip:process.platform==='win32'}, async t=>{
+  const {base,source}=await recoveryFixture();t.after(()=>fs.rm(base,{recursive:true,force:true}));const target=await new RecoverySelection(base,base).activate(source);
+  await fs.rename(target,target+'.saved');await fs.symlink(target+'.saved',target,'dir');assert.throws(()=>selectedProfile(base));assert.equal((await fs.lstat(target)).isSymbolicLink(),true);
+});

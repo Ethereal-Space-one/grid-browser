@@ -46,3 +46,7 @@ python3 scripts/serve-fixtures.py
 - 当前产品：`prototypes/electron-m0/`，以 [原型 README](../prototypes/electron-m0/README.md) 和 [0.2.1 发布说明](./releases/0.2.1.md) 为准。
 - 离线设计参考：`prototypes/reading-flow/`，数据均为合成示例，不联网、不读取 key，不代替当前生产回归。
 - 冻结历史对照：`Sources/GridBrowserProbe/`，仅用于 Swift/WebKit 历史复现，不是当前 Grid 应用。
+
+### 已保存的任务空间受损时（候选功能）
+
+在「本地记录」出现「受保护」时，原目录不再写入。「在新空间继续」会先显示可校验的路径数；可以取消。确认后只复制已通过清单、内容散列及结构检查的路径，重新打开副本核对通过后才切换并重启。没有可校验路径时会明确提示创建空白空间。未保存的更改、网站 Cookie、提供方密钥文件、MCP 授权均不复制。正常启动会继续打开这个新空间；如果新空间被移走，Grid 报错，不会静默回退到旧数据。请保留原目录用于单独备份。

@@ -90,7 +90,7 @@ export type State = BrowsingState & {
 };
 export type SubmitResponse = ({ kind: 'results' } & SearchResponse) | { kind: 'page' | 'cancelled' };
 export type GridApi = {
-  storagePanel(open:boolean): Promise<void>; storageFlush(): Promise<void>; storageRestore(id:string, resume?:StorageResumeRequest): Promise<void>; storageDelete(id:string): Promise<void>; temporaryPath(): Promise<string>;
+  storagePanel(open:boolean): Promise<void>; storageFlush(): Promise<void>; storageRecover():Promise<void>; storageRestore(id:string, resume?:StorageResumeRequest): Promise<void>; storageDelete(id:string): Promise<void>; temporaryPath(): Promise<string>;
   actionPreview(value: string, ownerId?: string): Promise<void>; actionConfirm(id: string, ownerId?: string): Promise<void>;
   actionPause(ownerId?: string): Promise<void>; actionResume(ownerId?: string): Promise<void>; actionCancel(ownerId?: string): Promise<void>;
   configureKey(key: string): Promise<void>; setScene(scene: string, ownerId?: string): Promise<void>;

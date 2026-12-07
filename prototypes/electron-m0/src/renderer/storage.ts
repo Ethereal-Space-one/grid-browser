@@ -9,6 +9,7 @@ namespace LocalPaths {
       el('storage-close').addEventListener('click',()=>hooks.work(async()=>{await hooks.grid.storagePanel(false);el('storage-toggle').focus({preventScroll:true});}));
       el('storage-panel').addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();hooks.work(async()=>{await hooks.grid.storagePanel(false);el('storage-toggle').focus({preventScroll:true});});}});
       el('storage-save').addEventListener('click',()=>this.action(async()=>{await hooks.save();await hooks.grid.storageFlush();}));
+      el('storage-recover').addEventListener('click',()=>this.action(()=>hooks.grid.storageRecover()));
       el('storage-temporary').addEventListener('click',()=>this.action(async()=>{await hooks.save();await hooks.grid.temporaryPath();await hooks.grid.storagePanel(false);el('home-query').focus();}));
     }
     private action(action:()=>Promise<unknown>) {
@@ -27,6 +28,7 @@ namespace LocalPaths {
       el('storage-capacity').textContent=`${storage.paths.length} / ${storage.limit} 条路径 · 任务内容 ${(storage.bytes/1024/1024).toFixed(1)} / 24 MiB · 不自动删除旧判断`;
       el<HTMLButtonElement>('storage-save').disabled=this.busy||storage.status==='blocked';el('storage-save').textContent=this.busy?'正在处理…':storage.status==='error'?'重试保存与清理':'立即保存';
       el('storage-panel').setAttribute('aria-busy',String(this.busy||storage.status==='saving'));el('storage-save').dataset.state=this.busy?'loading':storage.status==='error'?'error':storage.status==='saved'?'success':'default';
+      el('storage-recover').hidden=storage.status!=='blocked';el<HTMLButtonElement>('storage-recover').disabled=this.busy;
       el<HTMLButtonElement>('storage-temporary').disabled=this.busy;
       const signature=JSON.stringify([state.path.id,storage.paths,storage.status==='blocked',this.confirming,this.busy]);if(signature===this.signature)return;this.signature=signature;
       const focused=document.activeElement?.id;const list=el('storage-list');list.replaceChildren();

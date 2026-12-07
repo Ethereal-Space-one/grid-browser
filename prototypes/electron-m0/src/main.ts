@@ -1,4 +1,5 @@
 import { mapCommandSchema } from './contracts/map';
+import { RecoverySelection, selectedProfile } from './storage/recovery-profile';
 import { TaskRepository } from './storage/task-repository';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session } from 'electron';
 import { writeFileSync } from 'node:fs';
@@ -15,6 +16,8 @@ import { WindowRegistry, type WindowHost } from './browser/window-registry';
 
 let configuredKey = process.env.DEEPSEEK_API_KEY || process.env.DeepSeek_ApiKeyN;
 let bridge: LocalBridge | undefined;
+const originalProfile=app.getPath('userData');
+let recovery:RecoverySelection;
 const uiFile = path.join(__dirname, 'renderer', 'index.html');
 const windows = new WindowRegistry(uiFile, pathToFileURL(uiFile).href, path.join(__dirname, 'preload.js'),
   () => deepSeekProvider(() => {
@@ -81,6 +84,13 @@ async function start() {
   });
   ui('grid:storage-panel', (host, open) => { if(typeof open!=='boolean') throw new Error('参数格式无效');host.storagePanelOpen=open;if(open){host.agentPanelOpen=false;host.active.pathMapOpen=false;}host.resize();windows.changed(false); });
   ui('grid:storage-flush', () => windows.flushTasks());
+  ui('grid:storage-recover', async host => {
+    if(!repository.readOnly)throw new Error('当前空间不需要恢复。');
+    const count=repository.state().paths.length;
+    const choice=await dialog.showMessageBox(host.win,{type:'warning',title:'在新空间继续',message:count?'复制 '+count+' 条已校验的路径并重新启动？':'没有可校验的路径，要重新启动到空白空间吗？',detail:'原任务文件不会修改。只复制最近一次可校验的已存内容；当前窗口未保存的更改、网页登录和 Agent 授权都不会带入。',buttons:['取消','创建新空间并重启'],defaultId:0,cancelId:0});
+    if(choice.response!==1)return;
+    await recovery.activate(repository);windows.closing=true;quitReady=true;app.relaunch();app.quit();
+  });
   ui('grid:storage-restore', (host, id, resume) => windows.restoreTask(argument(idSchema,id),host,argument(storageResumeSchema,resume)));
   ui('grid:storage-delete', (_host, id) => windows.deleteTask(argument(idSchema,id)));
   ui('grid:temporary-path', host => host.newTab(undefined,false));
@@ -226,7 +236,12 @@ async function start() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { const host = windows.target; if (host) { if (host.win.isMinimized()) host.win.restore(); host.win.show(); host.win.focus(); } });
-  void app.whenReady().then(start);
+  try {
+    const selected=selectedProfile(originalProfile);
+    if(selected!==originalProfile){app.setPath('userData',selected);app.setPath('sessionData',selected);}
+    recovery=new RecoverySelection(originalProfile,selected);
+    void app.whenReady().then(start);
+  }catch{dialog.showErrorBox('无法打开已选择的恢复空间','Grid 没有切回旧空间。请先备份并检查恢复目录及选择标记。');app.exit(1);}
 }
 let quitReady=false, preparingQuit=false;
 app.on('before-quit', event => {

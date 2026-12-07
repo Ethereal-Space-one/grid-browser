@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
+import { isDeepStrictEqual } from 'node:util';
 import { parseTask, taskContinuation, workspaceSchema, PATH_BYTES, TOTAL_BYTES, PATH_LIMIT, type StorageState, type StoredTask, type Workspace } from '../contracts/task-storage';
 const hash = (text:string|Buffer) => createHash('sha256').update(text).digest('hex');
 const uuid = z.uuid(), stamp = z.iso.datetime();
@@ -54,19 +55,38 @@ export class TaskRepository {
       if(new Set(manifest.paths.map(t=>t.id)).size!==manifest.paths.length||manifest.paths.reduce((n,t)=>n+t.bytes,0)>TOTAL_BYTES)throw new Error('Invalid catalog');
       this.generation=manifest.generation;this.committedAt=manifest.committedAt;
       const generationDirectory=await fs.lstat(path.join(this.directory,`gen-${manifest.generation}`));if(!generationDirectory.isDirectory()||generationDirectory.isSymbolicLink())throw new Error('Invalid generation directory');
+      this.validateWorkspace(manifest.workspace,new Set(manifest.paths.map(p=>p.id)));
       let damaged=false;
       for(const meta of manifest.paths){try{
         const text=await this.read(path.join(this.directory,`gen-${manifest.generation}`,`${meta.id}.json`),PATH_BYTES);
         if(text.length!==meta.bytes||hash(text)!==meta.hash)throw new Error('Hash mismatch');const task=parseTask(JSON.parse(text.toString('utf8')));
         if(task.id!==meta.id||task.nodes.length!==meta.nodes)throw new Error('Task mismatch');this.tasks.set(task.id,{task,text:JSON.stringify(task),title:recallTitle(task),updatedAt:meta.updatedAt});
       }catch{damaged=true;}}
-      this.validateWorkspace(manifest.workspace,new Set(manifest.paths.map(p=>p.id)));
-      this.workspace={windows:manifest.workspace.windows.map(w=>{const paths=w.paths.filter(id=>this.tasks.has(id));return {paths,selected:paths.includes(w.selected)?w.selected:paths[0]};}).filter(w=>w.paths.length),active:0};
-      const activeSelected=manifest.workspace.windows[manifest.workspace.active]?.selected;const active=this.workspace.windows.findIndex(w=>w.paths.includes(activeSelected));this.workspace.active=Math.max(0,active);
+      const windows=manifest.workspace.windows.map((w,index)=>{
+        const paths=w.paths.filter(id=>this.tasks.has(id));
+        const pos=w.paths.indexOf(w.selected);
+        const selected=w.paths.slice(pos).find(id=>this.tasks.has(id)) ?? paths.at(-1)!;
+        return {index,paths,selected};
+      }).filter(w=>w.paths.length);
+      const active=windows.findIndex(w=>w.index>=manifest.workspace.active);
+      this.workspace={windows:windows.map(({paths,selected})=>({paths,selected})),active:active<0?Math.max(0,windows.length-1):active};
       if(damaged){this.blocked=true;this.notify('blocked','部分路径损坏或缺失；已隔离并保留原文件。本轮可查看其余路径，但不覆盖保存空间。');}
-      else {await this.cleanup();this.notify('saved');}
-    }catch{this.blocked=true;this.notify('blocked','保存格式未知或清单损坏；原文件已保留。本轮可继续浏览，但不覆盖保存空间。');}
+      else {try{await this.cleanup();this.notify('saved');}catch{this.blocked=true;this.notify('blocked','已读取路径，但清理未完成。原空间已受保护。');}}
+    }catch{this.tasks.clear();this.workspace={windows:[],active:0};this.blocked=true;this.notify('blocked','保存格式未知或清单损坏；原文件已保留。本轮可继续浏览，但不覆盖保存空间。');}
     return this.workspace;
+  }
+  get readOnly():boolean { return this.blocked; }
+  async copyVerifiedTo(fresh:string):Promise<string> {
+    if(!this.blocked)throw new Error('只接受受保护的源空间。');
+    // Refuse existing destinations; the caller owns the new parent, not the original files.
+    await fs.mkdir(fresh,{mode:0o700});
+    const out=new TaskRepository(fresh);
+    for(const [id,item] of this.tasks)out.tasks.set(id,{...item,task:parseTask(item.task)});
+    out.workspace=structuredClone(this.workspace);out.dirty();await out.flush();
+    const verify=new TaskRepository(fresh);const layout=await verify.load();
+    if(verify.readOnly||verify.tasks.size!==this.tasks.size||!isDeepStrictEqual(layout,this.workspace)||
+      [...this.tasks].some(([id,item])=>!isDeepStrictEqual(verify.tasks.get(id),item)))throw new Error('恢复副本复读不一致，未切换工作区。');
+    return verify.generation!;
   }
   get(id:string):StoredTask {const item=this.tasks.get(id);if(!item||this.deleted.has(id))throw new Error('这条路径已删除或未保存');return parseTask(item.task);}
   private validateWorkspace(workspace:Workspace,ids:Set<string>) {

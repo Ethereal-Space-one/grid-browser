@@ -16,6 +16,18 @@ const pause=()=>new Promise(r=>setTimeout(r,35));async function until(fn,label='
 app.whenReady().then(async()=>{const win=BrowserWindow.getAllWindows()[0],ui=c=>win.webContents.executeJavaScript(c),state=()=>ui('window.grid.state()');
  const paint=()=>ui('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
  const click=id=>ui(`document.getElementById(${JSON.stringify(id)}).click()`);
+ // Use Electron input events, not DOM click(): a hidden, disabled, covered or
+ // incorrectly focused launcher must not pass this user-facing path.
+ const clickChrome=async id=>{
+  const point=await ui(`(()=>{const e=document.getElementById(${JSON.stringify(id)}),r=e.getBoundingClientRect(),x=Math.floor(r.x+r.width/2),y=Math.floor(r.y+r.height/2);return r.width>0&&r.height>0&&e.contains(document.elementFromPoint(x,y))?{x,y}:null})()`);
+  assert.ok(point,'visible hit target: '+id);win.focus();win.webContents.focus();
+  win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...point});
+  win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...point});
+ };
+ const pressEnter=()=>{const wc=win.webContents;
+  wc.sendInputEvent({type:'keyDown',keyCode:'Enter'});wc.sendInputEvent({type:'char',keyCode:'\r'});wc.sendInputEvent({type:'keyUp',keyCode:'Enter'});
+ };
+ const chromeFocus=id=>ui(`document.hasFocus() && document.activeElement?.id===${JSON.stringify(id)}`);
  const snap=async name=>{await paint();await pause();writeFileSync(path.join(out,name+'.png'),(await win.capturePage()).toPNG());};
  const map=()=>webContents.getAllWebContents().find(w=>w.getURL().endsWith('/renderer/map.html'));
  const native=()=>webContents.getAllWebContents().find(w=>w.getURL().startsWith('https://example.com/'));
@@ -32,22 +44,29 @@ app.whenReady().then(async()=>{const win=BrowserWindow.getAllWindows()[0],ui=c=>
   assert.equal(await ui('document.querySelectorAll("#result-list .result-title a").length'),3);await snap('reading-flow-results');
   await ui('document.querySelector(".result-title a").click()');await until(async()=>Boolean((await state()).agent?.page),'page stable');await paint();
   const first=await state(),nativeWeb=native();assert.equal(first.mode,'page');assert.equal(nativeWeb.getURL(),'https://example.com/reading/0');
-  await nativeWeb.executeJavaScript('document.querySelector("#note").value="DO_NOT_SEND_PRIVATE";scrollTo(0,240)');const webState=()=>nativeWeb.executeJavaScript('({note:document.querySelector("#note").value,scroll:scrollY})');const initial=await webState();
+  await nativeWeb.executeJavaScript('document.querySelector("#note").value="DO_NOT_SEND_PRIVATE";scrollTo(0,240)');const webState=()=>nativeWeb.executeJavaScript('({note:document.querySelector("#note").value,scroll:scrollY})');const initial=await webState();assert.equal(initial.scroll,240,'fixture is scrolled before summary');
   saved('result-title-opens-native-page');
   await until(()=>Boolean(map()));await command('open');assert.equal((await state()).pathMapOpen,true);
-  stage='summary';const count=first.path.nodes.length;held=hold();const summaryCalls=modelCount();await click('summarize-page');
+  stage='summary';const count=first.path.nodes.length;held=hold();const summaryCalls=modelCount();await clickChrome('summarize-page');
   // Renderer animation frames don't wait for the native view's async resize.
   const summaryLayout=async busy=>{
    const layout=await ui(`(()=>{const panel=document.querySelector('#page-summary');return !panel.hidden && panel.getAttribute('aria-busy')===${JSON.stringify(String(busy))} ? document.querySelector('#browser-chrome').getBoundingClientRect().bottom : null})()`);
    return layout!==null && viewFor(nativeWeb)?.getBounds().y===Math.ceil(layout*win.webContents.getZoomFactor());
   };
   await until(async()=>modelCount()>summaryCalls&&await summaryLayout(true),'pending summary native layout');
+  assert.ok(await chromeFocus('page-summary-close'),'opening puts keyboard focus in the panel');
   const summaryBounds=viewFor(nativeWeb).getBounds();const pendingSummary=held;held=undefined;pendingSummary.resolve(answer());
   await until(async()=>Boolean((await state()).summary?.searchId.startsWith('page:'))&&await summaryLayout(false),'completed summary native layout');
   assert.deepEqual(viewFor(nativeWeb).getBounds(),summaryBounds,'completing summary does not move the website');
   assert.equal((await state()).pathMapOpen,true,'summary preserves the user-opened map');assert.equal((await state()).path.nodes.length,count);assert.deepEqual(await webState(),initial);assert.ok(!JSON.stringify(calls).includes('DO_NOT_SEND_PRIVATE'));await snap('reading-flow-summary');saved('explicit-page-summary-preserves-document-input-and-scroll-public-text-only');
   const evidenceBounds=viewFor(nativeWeb).getBounds();await ui('document.querySelector(".page-summary-evidence").open=true');await paint();assert.equal(await ui('document.querySelector("#page-summary-citations blockquote").textContent'),'屏幕尺寸不能单独决定阅读舒适度。');assert.deepEqual(viewFor(nativeWeb).getBounds(),evidenceBounds,'opening excerpt never expands page summary');await ui('document.querySelector(".page-source-details").open=true');await paint();assert.deepEqual(viewFor(nativeWeb).getBounds(),evidenceBounds,'opening provenance stays within summary budget');
-  await click('page-summary-close');await click('ask-page');await until(async()=>Boolean((await state()).companion));await paint();
+  // Completing an answer must not steal focus; Enter activates the actual focused close button.
+  assert.ok(await chromeFocus('page-summary-close'));pressEnter();
+  await until(async()=>await ui('document.querySelector("#page-summary").hidden')&&await chromeFocus('summarize-page')&&
+   viewFor(nativeWeb)?.getBounds().y===Math.ceil(await ui('document.querySelector("#browser-chrome").getBoundingClientRect().bottom')*win.webContents.getZoomFactor()),'collapse returns launcher focus and native viewport');
+  assert.equal(native(),nativeWeb);assert.equal(nativeWeb.getURL(),first.value);assert.deepEqual(await webState(),initial);
+  saved('closing-summary-restores-launcher-keyboard-focus-same-document-input-and-scroll');
+  await click('ask-page');await until(async()=>Boolean((await state()).companion));await paint();
   assert.equal((await state()).pathMapOpen,true,'question preserves the user-opened map');assert.equal(win.contentView.children.some(v=>v.webContents===nativeWeb),true);assert.deepEqual(await webState(),initial);
   await ui('document.querySelector("#question-input").value="哪些条件需要一起考虑？";document.querySelector("#question-form").requestSubmit()');await until(async()=>Boolean((await state()).question?.answer));await paint();
   assert.deepEqual(await webState(),initial);assert.ok(await ui('document.querySelector("#page-summary").hidden'));await snap('reading-flow-question');saved('question-companion-retains-native-page-and-versioned-evidence');
@@ -83,6 +102,6 @@ app.whenReady().then(async()=>{const win=BrowserWindow.getAllWindows()[0],ui=c=>
   await assert.rejects(ui('window.gridMap?.command({kind:"new"}) || Promise.reject(new Error("no map bridge"))'));
   await assert.rejects(map().executeJavaScript('window.gridMap.command({ownerId:"old",entryId:"old",kind:"new"})'));saved('overlay-dedicated-preload-owner-checks-no-website-bridge');
   writeFileSync(path.join(out,'reading-flow-e2e-report.json'),JSON.stringify({status:'passed',report,scope:'real Electron with synthetic Search/Fetch/Model; no live-model-quality claim'},null,2));console.log(JSON.stringify({status:'passed',groups:report.length}));
- }catch(e){process.exitCode=1;console.error(JSON.stringify({status:'failed',stage,error:e.stack,map:map()&&{bounds:viewFor(map())?.getBounds(),view:await map().executeJavaScript('({width:innerWidth,height:innerHeight,open:document.body.dataset.open})')},state:(await state()).pathMapOpen}));await snap('reading-flow-failure').catch(()=>{});}
+ }catch(e){process.exitCode=1;console.error(JSON.stringify({status:'failed',stage,error:e.stack,chrome:await ui('({focus:document.activeElement?.id,hasFocus:document.hasFocus(),summaryHidden:document.querySelector("#page-summary").hidden,chromeBottom:document.querySelector("#browser-chrome").getBoundingClientRect().bottom})'),nativeBounds:native()&&viewFor(native())?.getBounds(),map:map()&&{bounds:viewFor(map())?.getBounds(),view:await map().executeJavaScript('({width:innerWidth,height:innerHeight,open:document.body.dataset.open})')},state:(await state()).pathMapOpen}));await snap('reading-flow-failure').catch(()=>{});}
  finally{clearTimeout(deadline);if(!process.exitCode && process.argv.includes('--keep-open')){console.log('检查完成，保留合成测试窗口供视觉核对。');return;}for(const w of BrowserWindow.getAllWindows())if(!w.isDestroyed())w.close();app.quit();}
 });app.once('will-quit',()=>{if(process.exitCode)app.exit(Number(process.exitCode));});

@@ -116,7 +116,7 @@ button:disabled { cursor:not-allowed; }
 #quote-locator-message { margin: 0; font-size: var(--text-caption); color: var(--color-muted); line-height: 1.65; overflow-wrap: anywhere; }
 .quote-locator-controls { display: flex; align-items: center; gap: 6px; grid-column: 2; grid-row: 1 / span 2; }
 .quote-locator-controls .grid-control { white-space: nowrap; }
-#quote-locate[aria-disabled='true'] { opacity: .6; cursor: default; }
+:is(#quote-locate,#summarize-page)[aria-disabled='true'] { opacity: .6; cursor: default; }
 /* Chrome's normal-flow height includes reading panels, but its transparent
    left-hand column must never intercept sidebar clicks. */
 #browser-chrome { pointer-events: none; }

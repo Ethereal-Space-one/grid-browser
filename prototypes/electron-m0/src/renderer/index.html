@@ -40,7 +40,7 @@
       <button id="new-window" type="button" title="新建窗口 (⌘/Ctrl+N)">新窗口</button>
     </nav>
 
-    <div id="page-tools" hidden><span id="page-scene"></span><button id="summarize-page" type="button">总结这页</button><details id="page-more"><summary>更多</summary><div><button id="page-clean" type="button" title="重新获取公开正文，形成带取得时间的固定文本">获取引用快照</button><button id="page-map" type="button">查看地图与活动</button></div></details></div>
+    <div id="page-tools" hidden><span id="page-scene"></span><button id="summarize-page" type="button" aria-controls="page-summary" aria-expanded="false">总结这页</button><details id="page-more"><summary>更多</summary><div><button id="page-clean" type="button" title="重新获取公开正文，形成带取得时间的固定文本">获取引用快照</button><button id="page-map" type="button">查看地图与活动</button></div></details></div>
     <section id="page-summary" aria-label="网页总结" hidden><div class="page-summary-heading"><strong>这页说了什么</strong><span id="page-summary-status" role="status"></span><button id="page-summary-stop" type="button" hidden>停止</button><button id="page-summary-close" type="button" aria-label="收起网页总结">×</button></div><div class="page-summary-scroll" tabindex="0" aria-label="总结与引用摘录"><p id="page-summary-text"></p><details class="page-summary-evidence"><summary>查看引用摘录</summary><div id="page-summary-citations"></div><details class="page-source-details"><summary>来源与取得时间</summary><p id="page-summary-source"></p><p>这是取得时固定的引用摘录，不含完整正文快照，也不是网站当前内容。</p><p class="page-summary-scope">主动获取公开正文，最多 16000 字符发给 DeepSeek；不含登录态或实时动态内容。</p></details></details></div></section>
     <section id="quote-locator-bar" aria-label="网站原页引文定位" hidden>
       <div class="quote-locator-context"><strong>网站原页引文定位</strong><span id="quote-locator-source"></span></div>

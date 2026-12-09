@@ -186,7 +186,8 @@ export class BrowsingSession {
     const state = this.current;
     if (state.mode !== 'page' || !state.value.startsWith('https://')) throw new Error('总结暂支持公开 HTTPS 正文；原页仍可浏览');
     const searchId = `page:${state.entryId}`;
-    if (state.summary?.searchId === searchId) return;
+    // Two launcher events can arrive before the renderer receives its pending state.
+    if (state.summary?.searchId === searchId || (state.pending?.kind === 'summary' && state.pending.nodeId === state.entryId)) return;
     if (!this.provider.model) throw new Error('当前服务不支持总结');
     await this.run('summary', state.value, async (signal, id) => {
       const reading = await this.provider.read(state.value, signal); signal.throwIfAborted();

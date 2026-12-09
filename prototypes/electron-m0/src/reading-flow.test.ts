@@ -28,3 +28,16 @@ test('page summary stays on its page, uses public bounded source, persists and r
   s.open('https://example.com/b');held=true;const pending=s.summarizePage();await new Promise(r=>setTimeout(r,0));s.home();release?.({text:'late',insufficient:false,citations:[]});await pending;
   assert.equal(received.signal.aborted,true);assert.notEqual(s.snapshot().summary?.text,'late');
 });
+
+test('two summary activations on the same page share the pending work',async()=>{
+  let reads=0, models=0;
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  const provider:BrowsingProvider={search:async()=>[],extract:async()=>({text:'',truncated:false}),
+    read:async()=>{reads++;await gate;return{title:'Fixture',content:'Local public text.'};},
+    model:async()=>{models++;return{text:'Result',insufficient:false,citations:[]};}};
+  const s=new BrowsingSession(provider,()=>{});s.open('https://example.invalid/fixture');
+  const first=s.summarizePage(), request=s.snapshot().pending?.id, second=s.summarizePage();
+  const afterSecond=s.snapshot().pending?.id;release();await Promise.all([first,second]);
+  assert.ok(request);assert.equal(afterSecond,request);assert.equal(reads,1);assert.equal(models,1);assert.equal(s.snapshot().summary?.text,'Result');
+});

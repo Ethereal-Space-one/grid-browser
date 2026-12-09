@@ -4,7 +4,7 @@ Grid 是从用户意图出发的开源浏览器：让人更快找到、理解并
 
 从 [PLAN.md](./PLAN.md) 的用户目标开始，技术路线和验收门槛见 [TECHNICAL_PLAN.md](./TECHNICAL_PLAN.md)。Grid 早期使用 Lattice 开发代号；实验性 `.lattice` 证据格式是独立的按需能力。
 
-当前源码版本 **0.2.1 开发者预览**：在 0.2.0 的同窗阅读与本地任务恢复上，改进选资料对照、引用快照与网站原页的区分、首页继续上次、判断引文返回，以及总结和地图的阅读空间。API key 仅本次运行使用，不触发钥匙串密码提示。变更和验证边界见 [0.2.1 发布说明](./docs/releases/0.2.1.md)。公开标签和可下载文件以 [GitHub Releases](https://github.com/Ethereal-Space-one/grid-browser/releases) 为准；旧版 0.2.0 包不包含本次修正。
+当前版本 **0.2.2 开发者预览**。阅读网页时按需展开总结，收起后，键盘焦点回到入口，仍然是刚才那一页。不兼容的本地任务文件可以留在原处，确认后启用新的任务空间。下载与升级请看 [0.2.2 发布说明](./docs/releases/0.2.2.md)；此前公开的 0.2.0 包不含这两项修正。
 
 ## 开始使用当前 Electron 原型
 
@@ -16,13 +16,13 @@ npm ci
 npm start
 ```
 
-没有服务 key 也可直接浏览网址。需要搜索、公开正文或模型问答时，在首页「搜索服务设置」输入自己的 DeepSeek API key，点击「本次启用」；不要输入电脑登录密码。当前步骤和不需要 key 的本地例子见 [0.2.1 试用指南](./docs/TRY_GRID_0.2.1.md)，完整运行和检查命令见 [Electron 原型说明](./prototypes/electron-m0/README.md)。
+没有服务 key 也可直接浏览网址。需要搜索、公开正文或模型问答时，在首页「搜索服务设置」输入自己的 DeepSeek API key，点击「本次启用」；不要输入电脑登录密码。当前步骤和不需要 key 的本地例子见 [0.2.2 试用指南](./docs/TRY_GRID_0.2.2.md)，完整运行和检查命令见 [Electron 原型说明](./prototypes/electron-m0/README.md)。
 
 `prototypes/reading-flow/` 是离线合成的设计参考，不是应用下载或当前生产实现。Swift/WebKit 仅是冻结的历史对照，运行方式单独列在下方。
 
 ## 历史阶段记录
 
-以下日期、检查数量和本机包路径记录各阶段当时的状态，不代表 0.2.1 的发布包或最终检查结果。
+以下日期、检查数量和本机包路径记录各阶段当时的状态，不代表 0.2.2 的发布包或最终检查结果。
 
 v0.1.0 的本机预览及三项试用任务见[开发者预览说明](./docs/DEVELOPER_PREVIEW_2026-11-04.md)。下一阶段的候选比较、源码发现与实验顺序见[架构调查](./docs/ARCHITECTURE_RESEARCH_2026-11-04.md)及[ADR 0002 提案](./docs/adr/0002-next-stage-architecture.md)；最终内核尚未选定。
 
@@ -38,7 +38,7 @@ v0.1.0 的本机预览及三项试用任务见[开发者预览说明](./docs/DEV
 - `Sources/GridBrowserProbe/main.swift`：已冻结的 Swift 6/AppKit/WebKit 对照样机，包含地址栏、前进后退、重载、标签和真实网页。
 - `fixtures/web/`：本地导航、动态表单、iframe、下载及 VP9/Opus 音视频/字幕夹具。
 - `prototypes/search-lab/`：可交互的结果优先搜索页，用录制数据验证信息层级与失败状态；不执行实时检索。
-- `prototypes/electron-m0/`：Electron v0.2.1 原型，支持网址直达、DeepSeek Search/Fetch、五场景提取、真实原页、MCP 授权读取和本地固定字段提案/确认；运行方法和未完成项见[原型说明](./prototypes/electron-m0/README.md)。
+- `prototypes/electron-m0/`：Electron v0.2.2 原型，支持网址直达、DeepSeek Search/Fetch、五场景提取、真实原页、MCP 授权读取和本地固定字段提案/确认；运行方法和未完成项见[原型说明](./prototypes/electron-m0/README.md)。
 - `docs/T0_TASKS.md`：30 个可复跑用户任务（含 Agent 预览/接管和媒体/会议）；`docs/t0-results.template.csv` 是记录模板，参与者原始记录不进入 Git。
 - `docs/BROWSER_FOUNDATIONS.md`：媒体、会议与日用网页能力矩阵；说明 Video.js 在 Grid 中的适用边界。
 - `docs/media-results.template.csv`：媒体格式、实际播放与系统行为的记录模板；原始记录不进入 Git。

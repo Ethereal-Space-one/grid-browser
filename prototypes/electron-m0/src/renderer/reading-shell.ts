@@ -24,10 +24,13 @@ namespace ReadingShell {
         });
       });
       el('summarize-page').addEventListener('click',()=>{
-        const s=hooks.state();if(!s)return;this.summaries.add(s.entryId);this.render(s);hooks.measure();
+        const s=hooks.state();if(!s||s.mode!=='page'||s.pageRecovery||s.pending)return;
+        this.summaries.add(s.entryId);this.render(s);hooks.measure();
+        // Focus moves only on explicit opening, never on an asynchronous result.
+        el('page-summary-close').focus({preventScroll:true});
         hooks.work(()=>hooks.grid.summarizePage(s.ownerId,s.entryId));
       });
-      el('page-summary-close').addEventListener('click',()=>{const s=hooks.state();if(!s)return;this.summaries.delete(s.entryId);this.render(s);hooks.measure();el('summarize-page').focus();});
+      el('page-summary-close').addEventListener('click',()=>{const s=hooks.state();if(!s)return;this.summaries.delete(s.entryId);this.render(s);hooks.measure();el('summarize-page').focus({preventScroll:true});});
       el('page-summary-stop').addEventListener('click',()=>{const s=hooks.state();if(s)hooks.work(()=>hooks.grid.cancelRequest(s.ownerId));});
       el('page-clean').addEventListener('click',()=>{const s=hooks.state();if(!s)return;(el('page-more') as HTMLDetailsElement).open=false;hooks.work(async()=>{if(await hooks.save())await hooks.grid.read(s.companion?.url||s.value,s.ownerId);});});
       el('page-map').addEventListener('click',()=>{const s=hooks.state();if(!s)return;(el('page-more') as HTMLDetailsElement).open=false;hooks.work(()=>hooks.grid.pathMap(true,s.ownerId));});
@@ -40,8 +43,12 @@ namespace ReadingShell {
       el('page-tools').hidden=s.mode!=='page'&&!s.companion;
       el('page-scene').textContent=({professional:'专业',learning:'学习',living:'生活',entertainment:'娱乐',inspiration:'灵感'})[s.scene];
       el<HTMLButtonElement>('summarize-page').hidden=s.mode!=='page';
-      el<HTMLButtonElement>('summarize-page').disabled=Boolean(s.pageRecovery || s.pending);
+      // Keep the launcher focusable if the user closes a still-pending summary.
+      // The guarded click handler above also covers keyboard activation.
+      el<HTMLButtonElement>('summarize-page').disabled=Boolean(s.pageRecovery);
+      el('summarize-page').setAttribute('aria-disabled',String(Boolean(s.pageRecovery || s.pending)));
       const visible=s.mode==='page' && this.summaries.has(s.entryId);
+      el('summarize-page').setAttribute('aria-expanded',String(visible));
       el('page-summary').hidden=!visible;
       const summary=s.summary?.searchId===`page:${s.entryId}`?s.summary:undefined;
       el('page-summary-text').textContent=summary?.text||'';

@@ -39,3 +39,23 @@ test('new current nodes and orientation changes scroll the map into view without
     f.d.querySelector('#locate').click(); assert.equal(f.d.activeElement.id, 'node-second', 'explicit Current still focuses its node');
   } finally { f.close(); }
 });
+test('page summary stays collapsible during a request, restores keyboard focus, and cannot duplicate work', () => {
+  const dir = path.join(__dirname, '../dist/renderer');
+  const dom = new JSDOM(fs.readFileSync(path.join(dir,'index.html'),'utf8'), {runScripts:'outside-only', pretendToBeVisual:true});
+  try {
+    const w = dom.window, doc = w.document, el = id => doc.getElementById(id);
+    const Controller = w.eval(fs.readFileSync(path.join(dir,'reading-shell.js'),'utf8') + '\nReadingShell.Controller;');
+    let calls = 0, s = {ownerId:'o', entryId:'p', mode:'page', scene:'learning', value:'https://example.invalid', path:{nodes:[]}};
+    const shell = new Controller({state:()=>s, grid:{summarizePage(){ calls++; }}, work:fn=>fn(), measure(){}});
+    const launch = el('summarize-page'), close = el('page-summary-close');
+    shell.render(s); launch.focus(); launch.click();
+    assert.equal(calls,1); assert.equal(launch.getAttribute('aria-expanded'),'true'); assert.equal(doc.activeElement,close);
+    s = {...s, pending:{kind:'summary'}}; shell.render(s); close.click();
+    assert.equal(el('page-summary').hidden,true); assert.equal(launch.getAttribute('aria-expanded'),'false');
+    assert.equal(doc.activeElement,launch); assert.equal(launch.disabled,false); assert.equal(launch.getAttribute('aria-disabled'),'true');
+    launch.click(); assert.equal(calls,1); assert.equal(el('page-summary').hidden,true);
+    el('input').focus(); s = {...s, pending:undefined, summary:{searchId:'page:p',text:'Result',citations:[]}}; shell.render(s);
+    assert.equal(el('page-summary').hidden,true); assert.equal(doc.activeElement,el('input'),'a late reply must not steal focus');
+    assert.equal(launch.getAttribute('aria-disabled'),'false');
+  } finally { dom.window.close(); }
+});

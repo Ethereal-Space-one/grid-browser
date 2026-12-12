@@ -88,7 +88,51 @@ app.whenReady().then(async()=>{const win=BrowserWindow.getAllWindows()[0],ui=c=>
   const firstOwner=branch.ownerId;await command('open');await command('draft','还没有提交的分支',branch.entryId);await command('orientation','vertical');await command('density','expanded');await command('new');await ui('window.grid.submit("第二条探索",{contextual:false})');const second=await state();assert.notEqual(second.path.id,branch.path.id);
   await command('open');await command('select',firstOwner);assert.equal((await state()).entryId,branch.entryId);const resumed=await map().executeJavaScript('window.gridMap.state()');assert.equal(resumed.draft,'还没有提交的分支');assert.equal(resumed.orientation,'vertical');assert.equal(resumed.density,'expanded');assert.equal(resumed.open,true);saved('branch-on-submit-keeps-forward-paths-exploration-switch-restores-map-and-draft');
   stage='layout';await command('close');await ui(`(async()=>{const s=await window.grid.state();await window.grid.jump(${JSON.stringify(current.entryId)},s.ownerId,s.entryId)})()`);await until(async()=>!(await state()).pageRecovery);await paint();
-  for(const theme of ['light','dark']){nativeTheme.themeSource=theme;for(const width of [720,1000,1280]){win.setContentSize(width,820);await paint();await until(async()=>viewFor(nativeWeb)?.getBounds().height>0);await command('open');await paint();const b=viewFor(nativeWeb).getBounds(),m=viewFor(map()).getBounds();assert.ok(await map().executeJavaScript('Array.from(document.querySelectorAll("header button:not([hidden])")).every(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight})'),'native map controls fit viewport');assert.ok(b.x+b.width<=width&&b.y+b.height<=820);assert.ok(m.x>=b.x&&m.x+m.width<=b.x+b.width&&m.y>=b.y&&m.y+m.height<=820);assert.ok(await ui('document.documentElement.scrollWidth<=innerWidth+1'));}}
+  // A hidden NativeViewport deliberately retains its previous bounds while
+  // insertCSS is pending. Renderer paints and height > 0 do not acknowledge it.
+  await until(()=>Boolean(viewFor(nativeWeb)&&viewFor(map())),'layout views attached');
+  const generations={page:0,map:0};
+  const mapViewport=()=>map().executeJavaScript('({width:innerWidth,height:innerHeight,open:document.body.dataset.open})');
+  viewFor(nativeWeb).on('bounds-changed',()=>generations.page++);
+  viewFor(map()).on('bounds-changed',()=>generations.map++);
+  for(const theme of ['light','dark']){
+   nativeTheme.themeSource=theme;
+   for(const width of [720,1000,1280]){
+    win.setContentSize(width,820);await paint();
+    let last,viewport;
+    const trace=async()=>{
+     const {layoutId}=await state(),page=viewFor(nativeWeb),dock=viewFor(map());
+     const sample=JSON.stringify({theme,width,content:win.getContentBounds(),layoutId,generations,
+      visible:page?.getVisible(),page:page?.getBounds(),mapVisible:dock?.getVisible(),map:dock?.getBounds(),viewport});
+     if(last!==sample){console.log('layout-sample',sample);last=sample;}
+    };
+    await until(async()=>{
+     await trace();
+     const page=viewFor(nativeWeb),b=page?.getBounds(),[w,h]=win.getContentSize();
+     return w===width&&page?.getVisible()&&b.height>0&&b.x+b.width===w&&b.y+b.height===h&&Boolean(viewFor(map()));
+    },'visible native page at current content size');
+    await command('open');await paint();
+    await until(async()=>{
+     viewport=await mapViewport();
+     await trace();
+     const m=viewFor(map())?.getBounds();
+     return m&&viewport.open==='true'&&viewport.width===m.width&&viewport.height===m.height;
+    },'open map renderer at native size');
+    assert.ok(await map().executeJavaScript('Array.from(document.querySelectorAll("header button:not([hidden])")).every(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight})'),'native map controls fit viewport');
+    viewport=await mapViewport();
+    const page=viewFor(nativeWeb),dock=viewFor(map()),[w,h]=win.getContentSize();
+    const b=page.getBounds(),m=dock.getBounds();
+    assert.equal(w,width,'requested width reached after opening');
+    assert.ok(page.getVisible()&&dock.getVisible(),'website and native map are visible');
+    assert.ok(b.x>=0&&b.y>=0&&b.width>0&&b.height>0&&m.width>0&&m.height>0,'positive on-screen bounds');
+    assert.ok(b.x+b.width===w&&b.y+b.height===h,'page still fills the content area');
+    assert.ok(viewport.open==='true'&&viewport.width===m.width&&viewport.height===m.height,'map viewport still matches native bounds');
+    assert.ok(b.x+b.width<=width&&b.y+b.height<=820);
+    assert.ok(m.x>=b.x&&m.x+m.width<=b.x+b.width&&m.y>=b.y&&m.y+m.height<=820);
+    assert.ok(m.y+m.height<=b.y+b.height,'map fits the actual page even on a height-limited desktop');
+    assert.ok(await ui('document.documentElement.scrollWidth<=innerWidth+1'));
+   }
+  }
   win.setContentSize(1280,820);nativeTheme.themeSource='light';await command('orientation','horizontal');await paint();await snap('reading-flow-final');saved('light-dark-and-window-sizes-native-bounds');
   stage='narrow sidebar';win.setContentSize(720,820);await ui('delete document.body.dataset.sidebar');await paint();
   assert.equal(await ui('document.querySelector("#exploration-sidebar").getBoundingClientRect().width'),0);await click('sidebar-toggle');await until(()=>ui('document.querySelector("#exploration-sidebar").getBoundingClientRect().width>0'));

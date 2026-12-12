@@ -14,6 +14,7 @@
     "test:e2e:tabs": "npm run build && electron scripts/e2e-tabs.cjs",
     "test:e2e:navigation": "npm run build && electron scripts/e2e-navigation.cjs",
     "test:e2e:path-state": "npm run build && electron scripts/e2e-path-state.cjs",
+    "pretest:e2e:path-map": "node scripts/qa-native-lane.cjs",
     "test:e2e:path-map": "npm run test:e2e:reading-flow",
     "build": "tsc && node scripts/copy-assets.mjs",
     "start": "npm run build && electron .",

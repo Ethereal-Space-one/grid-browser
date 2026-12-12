@@ -44,6 +44,36 @@ test('single writer coalesces frequent updates and never acknowledges a newer dr
  const repo=new TaskRepository(dir,()=>{},{checkpoint:async point=>{if(point==='data-written'&&first){first=false;entered();await gate;}}});attach(repo,task);const flushing=repo.flush();await ready;
  s.beginJudgment();for(let i=1;i<=20;i++){const j=s.snapshot().judgment!;s.editJudgment({draftId:j.draftId,revision:i,text:'最新判断'+i,checks:'',citationIds:[]});attach(repo,s.exportTask());}assert.notEqual(repo.state().status,'saved');release();await flushing;assert.equal(repo.writes,2);assert.equal(repo.state().status,'saved');const reopened=new TaskRepository(dir);await reopened.load();assert.ok(JSON.stringify(reopened.get(task.id)).includes('最新判断20'));
 });
+test('an in-flight commit cannot acknowledge a newer oversized draft; a valid recapture can save it',async t=>{
+ const dir=await directory();t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ // Fill one real browsing path just below the quota, then cross it with a valid address draft.
+ const hit={title:'合成结果',url:'https://example.com/a',snippet:'界'.repeat(9850),site:'example.com',date:null};
+ const session=new BrowsingSession({...provider(),search:async()=>Array.from({length:10},()=>hit)},()=>{});
+ for(let i=0;i<7;i++)await session.search('q'+i,'learning',false);
+ const initial=session.exportTask(),entry=session.snapshot(),draft='新'.repeat(8000);
+ assert.ok(Buffer.byteLength(JSON.stringify(initial))<PATH_BYTES);
+ const statuses:string[]=[];let interrupted=false;
+ const repo=new TaskRepository(dir,()=>statuses.push(repo.state().status),{checkpoint:async point=>{
+   if(point!=='before-manifest'||interrupted)return;
+   interrupted=true;
+   assert.ok(session.savePresentation(entry.entryId,{...entry.presentation,addressDraft:draft}));
+   const next=session.exportTask();assert.ok(Buffer.byteLength(JSON.stringify(next))>PATH_BYTES);
+   repo.beginCapture();assert.equal(repo.receive(next),false);
+ }});
+ attach(repo,initial);
+ await assert.rejects(repo.flush(),/容量/);
+ assert.deepEqual(statuses,['dirty','saving','error']);
+ assert.equal(session.snapshot().presentation.addressDraft,draft);
+ await assert.rejects(repo.flush(),/容量/);
+ const prior=new TaskRepository(dir);await prior.load();
+ assert.equal(prior.get(initial.id).nodes.find(n=>n.id===entry.entryId)?.presentation.addressDraft,null);
+
+ assert.ok(session.savePresentation(entry.entryId,{...entry.presentation,addressDraft:'保留这次更改'}));
+ attach(repo,session.exportTask());await repo.flush();
+ assert.equal(repo.state().status,'saved');assert.equal(repo.state().message,undefined);assert.equal(repo.writes,2);
+ const reopened=new TaskRepository(dir);await reopened.load();
+ assert.equal(reopened.get(initial.id).nodes.find(n=>n.id===entry.entryId)?.presentation.addressDraft,'保留这次更改');
+});
 test('interruption at each commit boundary recovers only the pointed generation and never scans a backup to resurrect data',async()=>{
  for(const point of ['data-written','before-manifest','after-manifest','before-cleanup'] as CommitPoint[]){const dir=await directory();const {s,task}=await fixture();const original=new TaskRepository(dir);attach(original,task);await original.flush();s.home();const next=s.exportTask();const failing=new TaskRepository(dir,()=>{},{checkpoint:async p=>{if(p===point)throw new Error('synthetic interruption');}});await failing.load();attach(failing,next);await assert.rejects(failing.flush());assert.equal(failing.state().status,'error');
  const reader=new TaskRepository(dir);await reader.load();assert.equal(reader.get(task.id).currentId,['after-manifest','before-cleanup'].includes(point)?next.currentId:task.currentId);assert.equal((await fs.readdir(dir)).filter(n=>n.startsWith('gen-')).length,1);}

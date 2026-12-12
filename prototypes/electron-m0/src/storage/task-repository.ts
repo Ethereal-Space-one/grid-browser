@@ -119,7 +119,7 @@ export class TaskRepository {
   }
   private async drain() {
     let staging:string|undefined;
-    try{while(this.committed<this.revision){if(this.captureFailure)throw new Error('Snapshot not ready');
+    try{while(!this.captureFailure && this.committed<this.revision){
       const revision=this.revision;const items=[...this.tasks.values()].filter(t=>!this.deleted.has(t.task.id));
       const bytes=items.reduce((n,t)=>n+Buffer.byteLength(t.text),0);if(items.length>PATH_LIMIT||bytes>TOTAL_BYTES)throw new Error('Task capacity exceeded');
       this.validateWorkspace(this.workspace,new Set(items.map(t=>t.task.id)));
@@ -132,9 +132,13 @@ export class TaskRepository {
       await fs.rename(temporary,path.join(this.directory,'manifest.json'));this.generation=generation;this.committedAt=manifest.committedAt;this.writes++;
       await this.syncDirectory(this.directory);await this.options.checkpoint?.('after-manifest');await this.options.checkpoint?.('before-cleanup');await this.cleanup();
       this.committed=revision;
-    }this.notify('saved');}
+    }}
     catch {if(staging && staging!==this.generation){await fs.rm(path.join(this.directory,`gen-${staging}`),{recursive:true,force:true}).catch(()=>{});await fs.rm(path.join(this.directory,`manifest.tmp-${staging}`),{force:true}).catch(()=>{});}
       this.notify('error','本地保存或清理未完成；当前更改仍在内存。请重试，未确认的新状态可能无法恢复。');throw new Error(this.message);}
+    // A rejected capture does not increment revision. Finishing the previous generation
+    // must not clear its error or let a caller close the still-unsaved tab.
+    if(this.captureFailure)throw new Error(this.message);
+    this.notify('saved');
   }
   private async write(file:string,text:string) {const handle=await fs.open(file,'wx',0o600);try{await handle.writeFile(text,'utf8');await handle.sync();}finally{await handle.close();}}
   private async syncDirectory(directory:string) {let handle;try{handle=await fs.open(directory,'r');await handle.sync();}catch(error){if(!['EINVAL','ENOTSUP','EISDIR','EPERM','EACCES'].includes((error as NodeJS.ErrnoException).code??''))throw error;}finally{await handle?.close();}}

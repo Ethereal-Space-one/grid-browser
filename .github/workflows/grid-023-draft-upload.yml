@@ -51,7 +51,7 @@ jobs:
 
           def api(path, method='GET', data=None, mime='application/json', download=False, absent=False):
               headers = {'Authorization':'Bearer ' + os.environ['GH_TOKEN'], 'User-Agent':'grid-draft-023',
-                         'Accept':'application/octet-stream' if download else 'application/vnd.github+json',
+                         'Accept':'application/octet-stream' if download and path.startswith('/releases/assets/') else 'application/vnd.github+json',
                          'X-GitHub-Api-Version':'2022-11-28'}
               if data is not None:
                   headers['Content-Type'] = mime

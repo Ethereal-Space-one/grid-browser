@@ -1,0 +1,145 @@
+name: Stage verified Grid 0.2.3 files on the existing draft
+on:
+  push:
+    branches: ['qa/grid-draft-upload-023-16708995245']
+
+permissions: {}
+concurrency:
+  group: grid-draft-479201562-assets
+  cancel-in-progress: false
+jobs:
+  attach:
+    if: github.repository == 'Ethereal-Space-one/grid-browser' && github.ref == 'refs/heads/qa/grid-draft-upload-023-16708995245' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Authenticate the native gate, attach only its verified files and re-download each
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, http.client, io, json, os, urllib.parse, zipfile
+
+          repo = 'Ethereal-Space-one/grid-browser'
+          repo_id = 1440404263
+          branch = 'qa/grid-draft-upload-023-16708995245'
+          target = 'release/v0.2.3'
+          source = '3dbd2d7fc82292ec02bd470c76bd8f8ff2bec7a7'
+          qa = '6eb4f0c966ee935328409b799cfba5ca7a72d6d7'
+          run = 49191494040
+          artifact = 16708995245
+          outer = '95aff2b6b16a712b5ada5a45bd05d5842f4c15ed91230155f1acc7644841b90f'
+          draft = 479201562
+          release = f'/releases/{draft}'
+          app = 'Grid-0.2.3-mac-arm64.zip'
+          expected = {
+              app: 'a22438bed262ba6aa9aa8ad2cb4caae36df84cfc98ca9777bd4ad01ec9cd555b',
+              app + '.sha256': 'e25434ce3dc138ba87b48d7614e3b0912044f6982dc7505bd133cde4cd73848c',
+              'build-info.json': '8db7fd02b26f83b668c8fc774805be987522412122dba903385046072d08ce23',
+          }
+
+          def require(condition, context):
+              if not condition:
+                  raise SystemExit('Stopped: ' + context)
+
+          require(os.environ['GITHUB_REPOSITORY'] == repo and os.environ['GITHUB_REPOSITORY_ID'] == str(repo_id)
+                  and os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_REF'] == 'refs/heads/' + branch
+                  and os.environ['GITHUB_RUN_ATTEMPT'] == '1', 'unexpected execution context')
+
+          def api(path, method='GET', data=None, mime='application/json', download=False, absent=False):
+              headers = {'Authorization':'Bearer ' + os.environ['GH_TOKEN'], 'User-Agent':'grid-draft-023',
+                         'Accept':'application/octet-stream' if download else 'application/vnd.github+json',
+                         'X-GitHub-Api-Version':'2022-11-28'}
+              if data is not None:
+                  headers['Content-Type'] = mime
+              host = 'uploads.github.com' if method == 'POST' else 'api.github.com'
+              route = '/repos/' + repo + path
+              for _ in range(4):
+                  conn = http.client.HTTPSConnection(host, timeout=180)
+                  try:
+                      conn.request(method, route, body=data, headers=headers)
+                      response = conn.getresponse()
+                      if absent and response.status == 404:
+                          return None
+                      if download and response.status in (301, 302, 303, 307, 308):
+                          u = urllib.parse.urlsplit(response.getheader('Location', ''))
+                          require(u.scheme == 'https' and u.port in (None, 443) and u.hostname and not u.username
+                                  and u.hostname.endswith(('.blob.core.windows.net', '.githubusercontent.com', '.actions.githubusercontent.com')),
+                                  'unexpected GitHub download redirect')
+                          host, route = u.hostname, u.path + ('?' + u.query if u.query else '')
+                          headers = {'User-Agent':'grid-draft-023'}  # No token sent to object storage.
+                          continue
+                      require(response.status == (201 if method == 'POST' else 200), f'{method} {path} HTTP {response.status}')
+                      return response.read() if download else json.load(response)
+                  finally:
+                      conn.close()
+              raise SystemExit('Too many download redirects')
+
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def head(name):
+              return api('/git/ref/heads/' + name)['object']['sha']
+
+          def check_draft(original=False):
+              require(head(branch) == os.environ['GITHUB_SHA'] and head(target) == source, 'branch moved')
+              require(api('/git/ref/tags/v0.2.3', absent=True) is None, 'version tag already exists')
+              item = api(release)
+              allowed = {target}
+              if original:
+                  allowed.add('draft/next-release-p1-20261212')
+              require(item['id'] == draft and item['draft'] is True and item['prerelease'] is True
+                      and item['tag_name'] == 'v0.2.3' and item['target_commitish'] in allowed, 'draft state changed')
+              assets = {a['name']: a for a in item['assets']}
+              require(len(assets) == len(item['assets']) and assets.keys() <= expected.keys(), 'unexpected assets')
+              for name, asset in assets.items():
+                  require(asset['state'] == 'uploaded' and asset.get('digest') == 'sha256:' + expected[name],
+                          'refusing to replace existing ' + name)
+              return item['target_commitish'], assets
+
+          before, _ = check_draft(True)
+          result = api(f'/actions/runs/{run}')
+          require(result['id'] == run and result['run_attempt'] == 1 and result['status'] == 'completed'
+                  and result['conclusion'] == 'success' and result['head_sha'] == qa and result['event'] == 'push'
+                  and result['path'] == '.github/workflows/grid-preview-gate.yml'
+                  and result['head_branch'] == 'qa/grid-package-023-20261214'
+                  and result['repository']['id'] == result['head_repository']['id'] == repo_id, 'wrong gate')
+          meta = api(f'/actions/artifacts/{artifact}')
+          origin = meta['workflow_run']
+          require(meta['id'] == artifact and meta['expired'] is False and meta['name'] == 'grid-023-mac-arm64-verified'
+                  and origin['id'] == run and origin['head_sha'] == qa and origin['repository_id'] == origin['head_repository_id'] == repo_id
+                  and meta['digest'] == 'sha256:' + outer and meta['size_in_bytes'] == 122597824, 'wrong artifact')
+          archive = api(f'/actions/artifacts/{artifact}/zip', download=True)
+          require(len(archive) == 122597824 and sha(archive) == outer, 'outer digest')
+          with zipfile.ZipFile(io.BytesIO(archive)) as z:
+              require(sorted(z.namelist()) == sorted(expected), 'unexpected filenames')
+              files = {name:z.read(name) for name in expected}
+          for name, data in files.items():
+              require(sha(data) == expected[name], 'digest for ' + name)
+          info = json.loads(files['build-info.json'])
+          require(info['label'] == 'v0.2.3@' + source and info['architecture'] == 'arm64' and info['version'] == '0.2.3'
+                  and info['sourceSha256'] == '952e44a4fdc861f66db9402d1208f6defeba521b9d5e2c1f1d7f70268b92ef42', 'wrong build')
+          require(files[app + '.sha256'].decode().split() == [expected[app], app], 'checksum mismatch')
+          print('Verified Actions archive and all inner files for', source)
+
+          require(check_draft(True)[0] == before, 'draft target changed')
+          if before != target:
+              api(release, 'PATCH', json.dumps({'target_commitish':target}).encode())
+          for name, data in files.items():
+              _, assets = check_draft()
+              if name not in assets:
+                  mime = {app:'application/zip', app + '.sha256':'text/plain', 'build-info.json':'application/json'}[name]
+                  asset = api(release + '/assets?name=' + name, 'POST', data, mime)
+                  require(asset['name'] == name and asset['state'] == 'uploaded', 'incomplete upload')
+          _, assets = check_draft()
+          require(assets.keys() == expected.keys(), 'incomplete asset set')
+          for name, asset in assets.items():
+              data = api('/releases/assets/' + str(asset['id']), download=True)
+              require(len(data) == len(files[name]) == asset['size'] and sha(data) == expected[name], 'readback ' + name)
+              print('Verified', asset['id'], len(data), sha(data), name)
+          require(check_draft()[1].keys() == expected.keys(), 'draft changed')
+          print('Draft only:', draft, target, source, 'No publish or tag creation.')
+          PY

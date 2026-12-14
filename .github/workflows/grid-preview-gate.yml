@@ -1,0 +1,38 @@
+name: Grid 0.2.3 packaged preview gate
+on:
+  push:
+    branches:
+      - 'qa/grid-package-023-*'
+permissions:
+  contents: read
+jobs:
+  packaged-preview:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: gate
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 3dbd2d7fc82292ec02bd470c76bd8f8ff2bec7a7
+          fetch-depth: 2
+          persist-credentials: false
+          path: candidate
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify clean source, build, unpack, verify signature and run isolated package tests
+        run: bash gate/.github/grid-qa/verify.sh "$GITHUB_WORKSPACE/candidate" "$GITHUB_WORKSPACE/delivery"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grid-023-mac-arm64-verified
+          path: |
+            delivery/Grid-0.2.3-mac-arm64.zip
+            delivery/Grid-0.2.3-mac-arm64.zip.sha256
+            delivery/build-info.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

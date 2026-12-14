@@ -92,7 +92,8 @@ jobs:
               if original:
                   allowed.add('draft/next-release-p1-20261212')
               require(item['id'] == draft and item['draft'] is True and item['prerelease'] is True
-                      and item['tag_name'] == 'v0.2.3' and item['target_commitish'] in allowed, 'draft state changed')
+                      and item['published_at'] is None and item['target_commitish'] in allowed and (item['tag_name'] == 'v0.2.3' or
+                      (original and item['tag_name'] == 'untagged-74058c00e5840085cc76' and item['target_commitish'] == target and not item['assets'])), 'draft state changed')
               assets = {a['name']: a for a in item['assets']}
               require(len(assets) == len(item['assets']) and assets.keys() <= expected.keys(), 'unexpected assets')
               for name, asset in assets.items():
@@ -126,8 +127,8 @@ jobs:
           print('Verified Actions archive and all inner files for', source)
 
           require(check_draft(True)[0] == before, 'draft target changed')
-          if before != target:
-              api(release, 'PATCH', json.dumps({'target_commitish':target}).encode())
+          if before != target or api(release)['tag_name'] != 'v0.2.3':
+              api(release, 'PATCH', json.dumps({'target_commitish':target, 'tag_name':'v0.2.3'}).encode())
           for name, data in files.items():
               _, assets = check_draft()
               if name not in assets:

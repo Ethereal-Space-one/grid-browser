@@ -6,11 +6,11 @@ Grid 是从用户意图出发的开源浏览器：让人更快找到、理解并
 
 ## 第一次试用：先选版本
 
-**推荐试用 0.2.2 开发者预览。** macOS Apple Silicon 从 [GitHub Release 下载应用包 →](https://github.com/Ethereal-Space-one/grid-browser/releases/tag/v0.2.2)。这一版修复了收起总结后的阅读位置和键盘焦点，并加入任务存储异常时的独立恢复入口。预览包未公证，不是可日用的正式浏览器。
+**推荐试用 0.2.3 开发者预览。** macOS Apple Silicon 从 [GitHub Release 下载应用包 →](https://github.com/Ethereal-Space-one/grid-browser/releases/tag/v0.2.3)。旧草稿写入时若新输入未能保存，Grid 会保留标签和输入。排除问题、重试保存成功后再关闭。预览包为临时签名，未经 Apple 公证，不是可日用的正式浏览器。
 
-想从源码试用，可按 [0.2.2 试用指南](https://github.com/Ethereal-Space-one/grid-browser/blob/v0.2.2/docs/TRY_GRID_0.2.2.md) 检出 `release/v0.2.2`。第一次打开无需 API key；联网搜索、公开正文提取和模型问答才需要服务配置。
+想从源码试用，请检出标签 `v0.2.3`，参阅 [0.2.3 试用指南](https://github.com/Ethereal-Space-one/grid-browser/blob/v0.2.3/docs/TRY_GRID_0.2.3.md)。第一次打开无需 API key；联网搜索、公开正文提取和模型问答才需要服务配置。
 
-[v0.2.0 安装包](https://github.com/Ethereal-Space-one/grid-browser/releases/tag/v0.2.0) 和 [0.2.1 源码预览](https://github.com/Ethereal-Space-one/grid-browser/tree/release/v0.2.1) 保留供回看。本页以下内容对应 `main` 的早期实验；Swift/WebKit 是冻结的对照样机。
+[v0.2.0 安装包](https://github.com/Ethereal-Space-one/grid-browser/releases/tag/v0.2.0)、[0.2.1 源码预览](https://github.com/Ethereal-Space-one/grid-browser/tree/release/v0.2.1)、[0.2.2 开发者预览](https://github.com/Ethereal-Space-one/grid-browser/releases/tag/v0.2.2) 保留供回看。本页以下内容对应 `main` 的早期实验；Swift/WebKit 是冻结的对照样机。
 
 ## 当前限制与下一步
 

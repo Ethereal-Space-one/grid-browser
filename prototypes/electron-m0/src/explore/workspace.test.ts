@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ExploreWorkspace } from './workspace';
@@ -15,14 +15,14 @@ function isolated(fn:(dir:string)=>void){
 }
 test('read/write/clear intact data, with separate sample workspace and no credential fields',()=>isolated(dir=>{
   const store=new ExploreWorkspace(dir,false), sample=new ExploreWorkspace(dir,true);
-  assert.deepEqual(store.read(),{state:null,warning:false});
+  assert.deepEqual(store.read(),{state:null,warning:false,issue:null});
   store.save(fixture());
   assert.equal(store.read().state?.tabs[0].draft,'未提交');
-  assert.deepEqual(sample.read(),{state:null,warning:false});
+  assert.deepEqual(sample.read(),{state:null,warning:false,issue:null});
   sample.save(fixture());
   assert.throws(()=>store.save({...fixture(),modelApiKey:'sample-key'}));
   store.clear();
-  assert.deepEqual(store.read(),{state:null,warning:false});
+  assert.deepEqual(store.read(),{state:null,warning:false,issue:null});
   assert.equal(sample.read().state?.tabs[0].current,second);
 }));
 test('an invalid graph or unsafe evidence URL never replaces the last complete snapshot',()=>isolated(dir=>{
@@ -42,7 +42,7 @@ test('invalid storage is detected without auto-overwriting or deleting the origi
   const file=path.join(dir,'explore-workspace.json');
   writeFileSync(file,'{"version":9}');
   const store=new ExploreWorkspace(dir,false);
-  assert.deepEqual(store.read(),{state:null,warning:true});
+  assert.deepEqual(store.read(),{state:null,warning:true,issue:'unsupported-version'});
   assert.equal(readFileSync(file,'utf8'),'{"version":9}');
 }));
 test('closed and open tabs have disjoint identities and survive an independently reopened workspace',()=>isolated(dir=>{
@@ -89,4 +89,83 @@ test('v3 preserves separate dormant top and branch drafts in open and closed rec
   assert.throws(()=>store.save({...snapshot,tabs:[{...open,rounds:[{...open.rounds[0],branchDraft:'a'.repeat(129)},open.rounds[1]]}]}));
   store.save({version:3,active:tab,tabs:[open]});
   assert.equal(store.read().state?.version,3);
+}));
+
+test('local read distinguishes a transient I/O problem, corrupt bytes, and a newer format',()=>isolated(dir=>{
+  const file=path.join(dir,'explore-workspace.json');
+  const store=new ExploreWorkspace(dir,false);
+  mkdirSync(file);
+  assert.deepEqual(store.read(),{state:null,warning:true,issue:'unreadable'});
+  assert.throws(()=>store.save(fixture()),{kind:'blocked'});
+  rmdirSync(file);
+  writeFileSync(file,Buffer.from([0xff,0x03]));
+  assert.deepEqual(store.read(),{state:null,warning:true,issue:'invalid'});
+  assert.throws(()=>store.save(fixture()),{kind:'blocked'});
+  writeFileSync(file,'{"version":9}');
+  assert.deepEqual(store.read(),{state:null,warning:true,issue:'unsupported-version'});
+  // Re-reading a restored copy must accept it without needing to clear it.
+  const recovered=JSON.stringify(fixture());
+  writeFileSync(file,recovered);
+  assert.equal(store.read().issue,null);
+  assert.equal(readFileSync(file,'utf8'),recovered);
+  store.save(fixture());
+  assert.equal(store.read().state?.version,1);
+}));
+test('raw recovery copy is exact, exclusive, and does not unblock or modify the source',()=>isolated(dir=>{
+  const store=new ExploreWorkspace(dir,false),file=path.join(dir,'explore-workspace.json');
+  const backup=path.join(dir,'backup.json');
+  assert.throws(()=>store.exportTo(backup),{kind:'missing'});
+  assert.equal(existsSync(backup),false);
+  const damaged=Buffer.from([0x1b,0xff,0x0a,0x00]);
+  writeFileSync(file,damaged);
+  assert.equal(store.read().issue,'invalid');
+  assert.throws(()=>store.exportTo(file),{kind:'destination-exists'});
+  assert.throws(()=>store.exportTo(file+'.tmp'),{kind:'destination-exists'});
+  assert.equal(existsSync(file+'.tmp'),false);
+  assert.throws(()=>store.exportTo(path.join(dir,'EXPLORE-WORKSPACE.JSON.TMP')),{kind:'destination-exists'});
+  assert.throws(()=>store.exportTo(path.join(dir,'explore-sample-workspace.json')),{kind:'destination-exists'});
+  const other=path.join(dir,'existing.json');
+  writeFileSync(other,'existing user file');
+  assert.throws(()=>store.exportTo(other),{kind:'destination-exists'});
+  assert.equal(readFileSync(other,'utf8'),'existing user file');
+  store.exportTo(backup);
+  assert.deepEqual(readFileSync(backup),damaged);
+  assert.deepEqual(readFileSync(file),damaged);
+  assert.throws(()=>store.save(fixture()),{kind:'blocked'});
+}));
+test('out-of-limit profile is preserved but is neither read nor exported',()=>isolated(dir=>{
+  const store=new ExploreWorkspace(dir,false),file=path.join(dir,'explore-workspace.json');
+  const backup=path.join(dir,'backup.json');
+  const size=16*1024*1024+1;
+  writeFileSync(file,'');
+  truncateSync(file,size);
+  assert.deepEqual(store.read(),{state:null,warning:true,issue:'too-large'});
+  assert.throws(()=>store.exportTo(backup),{kind:'too-large'});
+  assert.equal(existsSync(backup),false);
+  assert.equal(statSync(file).size,size);
+}));
+test('v4 records observed search times and bounded per-direction drafts in open and closed rounds',()=>isolated(dir=>{
+  const prior=fixture(), current=prior.tabs[0];
+  const enriched={...round(second,first), searchedAt:1_800_000_000_000, directionDrafts:[['SQLite WAL','去查原文'],['PostgreSQL backup','看恢复边界']]};
+  const open={...current,rounds:[round(first),enriched]};
+  const closed={...open,id:'10000000-0000-4000-8000-000000000004'};
+  const value={...prior,version:4,tabs:[open],closed:[closed]};
+  const store=new ExploreWorkspace(dir,false);
+  store.save(value);
+  const file=path.join(dir,'explore-workspace.json');
+  const bytes=readFileSync(file);
+  const reopen=new ExploreWorkspace(dir,false).read();
+  assert.equal(reopen.issue,null);
+  assert.deepEqual(JSON.parse(JSON.stringify(reopen.state)),JSON.parse(JSON.stringify(value)));
+  assert.throws(()=>store.save({...value,version:3}),{kind:'invalid'});
+  for(const bad of [
+    {...enriched,searchedAt:-1},
+    {...enriched,searchedAt:1.5},
+    {...enriched,searchedAt:8_640_000_000_000_001},
+    {...enriched,directionDrafts:[['same','one'],['same','two']]},
+    {...enriched,directionDrafts:[['','draft']]},
+    {...enriched,directionDrafts:[['seed','']]},
+    {...enriched,directionDrafts:Array.from({length:17},(_,i)=>['seed'+i,'draft'])},
+  ])assert.throws(()=>store.save({...value,tabs:[{...open,rounds:[round(first),bad]}]}),{kind:'invalid'});
+  assert.deepEqual(readFileSync(file),bytes);
 }));

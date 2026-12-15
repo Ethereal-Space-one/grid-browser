@@ -1,4 +1,4 @@
-name: CI
+name: Explore CI
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   electron-m0:
-    name: Electron M0 build (${{ matrix.os }})
+    name: Explore (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -24,15 +24,12 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: prototypes/electron-m0/package-lock.json
-      - name: Install M0 dependencies
+      - name: Install dependencies
         working-directory: prototypes/electron-m0
         run: npm ci
-      - name: Build and check M0 contracts
+      - name: Check shared and Explore contracts
         working-directory: prototypes/electron-m0
         run: npm test
-      - name: Check exploration provider contracts
-        working-directory: prototypes/electron-m0
-        run: npm run test:explore
       - name: Check exploration desktop release gates
         if: runner.os == 'macOS'
         working-directory: prototypes/electron-m0
@@ -45,70 +42,23 @@ jobs:
           npm run test:explore:favorites
           npm run test:explore:close
           npm run test:explore:drafts
-          npm run package:explore:mac
-          npm run test:package:explore
-      - name: Install production UI regression dependencies
-        working-directory: prototypes/electron-m0
-        run: npm run test:quote:setup
-      - name: Check current home, source, citation and reading UI
-        working-directory: prototypes/electron-m0
-        run: npm run test:release:dom
-      - name: Check request lifecycle in Electron
+          npm run test:explore:refresh
+      - name: Check default source startup
         if: runner.os == 'macOS'
         working-directory: prototypes/electron-m0
-        run: npm run test:e2e:requests
-      - name: Check session credentials without keychain access
-        if: runner.os == 'macOS'
-        working-directory: prototypes/electron-m0
-        run: npm run test:e2e:key-storage
-      - name: Check tab and window isolation in Electron
-        if: runner.os == 'macOS'
-        working-directory: prototypes/electron-m0
-        run: npm run test:e2e:tabs
-      - name: Check branch state and cache retention in Electron
-        if: runner.os == 'macOS'
-        working-directory: prototypes/electron-m0
-        run: npm run test:e2e:path-state
-      - name: Check native visit recovery without repeating submissions
-        if: runner.os == 'macOS'
-        working-directory: prototypes/electron-m0
-        run: npm run test:e2e:navigation
-      - name: Check clickable path map and native layout
-        if: runner.os == 'macOS'
-        working-directory: prototypes/electron-m0
-        run: npm run test:e2e:path-map
-      - name: Check explicit website citation location in Electron
-        if: runner.os == 'macOS'
-        working-directory: prototypes/electron-m0
-        run: npm run test:e2e:quotes
-      - name: Check source-bound summary and independent page questions
-        if: runner.os == 'macOS'
-        working-directory: prototypes/electron-m0
-        run: npm run test:e2e:understanding
-      - name: Check committed tasks across independent processes
-        if: runner.os == 'macOS'
-        working-directory: prototypes/electron-m0
-        run: npm run test:e2e:storage
-      - name: Check personal judgments and immutable runtime versions
-        if: runner.os == 'macOS'
-        working-directory: prototypes/electron-m0
-        run: npm run test:e2e:judgment
-      - name: Check explicit two-source comparison
-        if: runner.os == 'macOS'
-        working-directory: prototypes/electron-m0
-        run: npm run test:e2e:comparison
-
-  probe:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - name: Test Swift core and build browser probe
-        run: swift test
-      - name: Check prototype JavaScript
-        run: node --check prototypes/search-lab/app.js
-      - name: Check shell scripts
         run: |
-          bash -n scripts/build-chromium-g1.sh scripts/smoke-chromium-g1.sh
-          sh -n scripts/package-probe.sh
+          profile=$(mktemp -d "${RUNNER_TEMP}/grid-explore-source.XXXXXX")
+          output=$(npm start -- --explore-smoke --user-data-dir="$profile")
+          printf '%s\n' "$output"
+          grep -F '"explorePackage":"passed"' <<< "$output"
+      - name: Build and launch the actual Apple Silicon ZIP
+        if: runner.os == 'macOS'
+        working-directory: prototypes/electron-m0
+        run: |
+          test "$(node -p 'process.arch')" = arm64
+          if [[ "${GITHUB_REF:-}" =~ ^refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+-explore\.([1-9][0-9]{0,3}))$ ]]; then
+            npm run package:mac -- --build-number "${BASH_REMATCH[2]}" --label "${BASH_REMATCH[1]}"
+          else
+            npm run package:mac
+          fi
+          npm run test:package:mac

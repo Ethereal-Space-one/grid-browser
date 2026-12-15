@@ -46,6 +46,8 @@ if(!process.versions.electron){
     if(channel==='explore:workspace-copy-draft')copied=args[0];
     return fn(event,...args);
   });
+  const draftExport=path.join(profile,'exported-drafts.md');
+  dialog.showSaveDialog=async()=>({canceled:false,filePath:draftExport});
   // The app calls the real close handler; keep the choice deterministic in headless and never discard.
   dialog.showMessageBox=async(_window,options)=>{closePrompt=options;return {response:0,checkboxChecked:false};};
   require('../dist/explore/main.js');
@@ -126,6 +128,15 @@ if(!process.versions.electron){
       await until(()=>copied,'copy current draft');
       assert.match(copied,/原文件坏了，但这句不能丢/);
       assert.equal(await clipboard.readText(),copied);
+      await click('add');await input('第二个未保存草稿');
+      await click('workspace-export-drafts');
+      await until(()=>run('document.getElementById("workspace-inline-status").textContent.includes("已导出探索草稿")'),'export acknowledged');
+      const exported=fs.readFileSync(draftExport,'utf8');
+      assert.match(exported,/原文件坏了，但这句不能丢/);
+      assert.match(exported,/第二个未保存草稿/);
+      await click('workspace-export-drafts');
+      await until(()=>run('document.getElementById("workspace-inline-status").textContent.includes("导出失败")'),'refuse overwrite');
+      assert.equal(fs.readFileSync(draftExport,'utf8'),exported);
       assert.equal(writes,0);assert.equal(fs.readFileSync(file,'utf8'),malformed);
       assert.equal(dispatched,0);assert.equal(opened,0);assert.equal(loads,0);
       app.exit(0);

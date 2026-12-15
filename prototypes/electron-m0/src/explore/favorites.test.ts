@@ -27,3 +27,17 @@ test('invalid saves preserve the prior snapshot and a broken file is not overwri
     assert.throws(()=>p.load({saved:[],pages:[]}));
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+test('mixed legacy and precise round bookmarks persist and may share query text',()=>{
+  const dir=mkdtempSync(path.join(tmpdir(),'explore-favorites-'));
+  try{
+    const p=new ExploreFavorites(dir,false);
+    const tabId='10000000-0000-4000-8000-000000000000', first='20000000-0000-4000-8000-000000000000', second='30000000-0000-4000-8000-000000000000';
+    const a={query:'相同词',tabId,roundId:first}, b={query:'相同词',tabId,roundId:second};
+    const data={saved:['上一版',a,b],pages:[]};
+    p.save(data);
+    assert.deepEqual(p.load({saved:[],pages:[]}),data);
+    assert.throws(()=>p.save({saved:[a,{...a,query:'另一个标签'}],pages:[]}));
+    assert.throws(()=>p.save({saved:[{...a,roundId:'wrong'}],pages:[]}));
+    assert.deepEqual(p.load({saved:[],pages:[]}),data);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});

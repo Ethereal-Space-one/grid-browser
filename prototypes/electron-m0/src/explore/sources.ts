@@ -5,12 +5,16 @@ import type { SearchHit } from '../search';
 export const query = z.string().trim().min(1).refine(x=>Array.from(x).length<=128,'检索词不能超过 128 字');
 const short = (n:number) => z.string().trim().min(1).max(n).regex(/^[^\r\n]+$/u);
 const direction = z.object({ label: short(36), query, sourceIds: z.array(z.number().int().positive()).min(1) }).strict();
-const directions = z.object({ directions: z.array(direction) }).strict();
+// Validate the response envelope as a whole, but judge each suggestion on its own.
+const directions = z.object({ directions: z.array(z.unknown()) }).strict();
 
 export function parseDirections(raw:unknown, count:number, previous:string) {
   const seen=new Set([previous.trim().toLowerCase()]);
   const result: z.infer<typeof direction>[]=[];
-  for(const d of directions.parse(raw).directions){
+  for(const item of directions.parse(raw).directions){
+    const parsed=direction.safeParse(item);
+    if(!parsed.success) continue;
+    const d=parsed.data;
     const key=d.query.toLowerCase();
     if(seen.has(key) || d.sourceIds.some(i=>i>count)) continue;
     seen.add(key);

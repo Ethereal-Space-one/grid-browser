@@ -9,10 +9,12 @@ const url=z.string().max(8192).refine(s=>{
     return !u.username&&!u.password&&(u.protocol==='https:'||u.protocol==='http:'&&['localhost','127.0.0.1'].includes(u.hostname));
   }catch{return false;}
 });
+const query=z.string().min(1).refine(s=>[...s].length<=128);
+const roundBookmark=z.object({query,tabId:z.uuid(),roundId:z.uuid()}).strict();
 const schema=z.object({
-  saved:z.array(z.string().min(1).refine(s=>[...s].length<=128)).max(100),
+  saved:z.array(z.union([query,roundBookmark])).max(100),
   pages:z.array(z.tuple([url,z.string().max(170)])).max(100),
-}).strict().refine(v=>new Set(v.saved).size===v.saved.length&&new Set(v.pages.map(([u])=>u)).size===v.pages.length);
+}).strict().refine(v=>new Set(v.saved.map(s=>typeof s==='string'?'query:'+s:'round:'+s.tabId+':'+s.roundId)).size===v.saved.length&&new Set(v.pages.map(([u])=>u)).size===v.pages.length);
 type Favorites=z.infer<typeof schema>;
 
 export class ExploreFavorites{

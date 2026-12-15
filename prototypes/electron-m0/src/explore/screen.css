@@ -164,3 +164,6 @@ button.source-title{padding:0;text-align:left;background:none;font-weight:650}
 #workspace-recovery[hidden]{display:none}
 #workspace-recovery p{font-size:12px;margin:0 5px 0 0;color:#783b29;overflow-wrap:anywhere}
 .bar-menu{z-index:1}
+
+/* Long questions should not obscure source-list controls or the side panel. */
+#title,#direction-drafts button{overflow-wrap:anywhere}

@@ -1,22 +1,33 @@
 
 const assert=require('node:assert/strict'), fs=require('node:fs'),os=require('node:os'),path=require('node:path'), cp=require('node:child_process');
 const sample='SQLite 和 PostgreSQL 有什么不同？';
-const expected={saved:[sample],pages:[['https://sqlite.org/whentouse.html','受控网页']]};
+const expected={pages:[['https://sqlite.org/whentouse.html','受控网页']]};
 if(!process.versions.electron){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'grid-favorites-test-'));
  try{
-   for(const phase of ['add','remove','failure']){
+   let once;
+   for(const phase of ['add','navigate','remove','failure']){
      const env={...process.env,GRID_EXPLORE_SAMPLE:'1',GRID_FAV_PROFILE:dir,GRID_FAV_PHASE:phase};
      for(const k of ['GRID_SEARCH_API_KEY','GRID_MODEL_API_KEY','DEEPSEEK_API_KEY','DeepSeek_ApiKeyN'])delete env[k];
      const flags=process.platform==='linux'?['--ozone-platform=headless','--disable-gpu']:[];
+     const file=path.join(dir,'search-branches-preview','explore-sample-workspace.json');
+     const old=phase==='navigate'?fs.readFileSync(file):null;
      const run=cp.spawnSync(require('electron'),[...flags,__filename],{env,stdio:'inherit',timeout:30000});
+     if(old)fs.writeFileSync(file,old);
      if(run.error)throw run.error;
-     assert.equal(run.signal,phase==='failure'?null:'SIGKILL',phase);
-     if(phase==='failure')assert.equal(run.status,0);
-     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir,'search-branches-preview','explore-sample-favorites.json'),'utf8')),phase==='add'?expected:{saved:[],pages:[]});
+     assert.equal(run.signal,['failure','navigate'].includes(phase)?null:'SIGKILL',phase);
+     if(['failure','navigate'].includes(phase))assert.equal(run.status,0);
+     const profile=path.join(dir,'search-branches-preview');
+     const disk=JSON.parse(fs.readFileSync(path.join(profile,'explore-sample-favorites.json'),'utf8'));
+     if(phase==='add'){
+       const workspace=JSON.parse(fs.readFileSync(path.join(profile,'explore-sample-workspace.json'),'utf8'));
+       const tab=workspace.tabs.find(t=>t.id===workspace.active);
+       once={...expected,saved:[{query:sample,tabId:tab.id,roundId:tab.current}]};
+     }
+     assert.deepEqual(disk,['add','navigate'].includes(phase)?once:{saved:[],pages:[]});
    }
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
- console.log('PASS question and page add/remove at visible acknowledgement boundary; immediate forced exit; failed save not acknowledged');
+ console.log('PASS exact favorite recovery without search, explicit rerun and durable question/page add/remove acknowledgement');
 }else{
  const {app,BrowserWindow,session,ipcMain}=require('electron');
  app.setPath('userData',process.env.GRID_FAV_PROFILE);
@@ -36,6 +47,30 @@ if(!process.versions.electron){
    await until(()=>run('!document.querySelector("#query").disabled'),'ready');
    assert.equal(searches,0);
    const phase=process.env.GRID_FAV_PHASE;
+   if(phase==='navigate'){
+     const read=()=>JSON.parse(fs.readFileSync(path.join(process.env.GRID_FAV_PROFILE,'search-branches-preview','explore-sample-workspace.json'),'utf8'));
+     const original=read().active;
+     const favorites=()=>run('document.querySelector("#saved-list .entry").textContent');
+     const selectFavorite=()=>run('document.querySelector("#saved-list .entry").click();true');
+     await click('add');
+     await run('(()=>{const f=document.querySelector("#query");f.value='+JSON.stringify(sample)+';f.dispatchEvent(new Event("input"));f.form.requestSubmit();return true;})()');
+     await until(()=>run('document.querySelectorAll("#sources li").length===4'),'duplicate query');
+     assert.equal(searches,1);
+     await click('favorites');assert.match(await favorites(),/回到上次/);await selectFavorite();
+     await until(async()=>await run('window.gridFlushWorkspace()')&&read().active===original,'exact active round');
+     assert.equal(searches,1);
+     await run('document.querySelector(".tab-item.selected .tab-close").click();true');
+     await until(()=>read().closed?.some(t=>t.id===original),'closed original');
+     await click('favorites');assert.match(await favorites(),/回到上次/);await selectFavorite();
+     await until(()=>read().active===original&&!read().closed?.some(t=>t.id===original),'closed recovery');
+     assert.equal(searches,1);
+     await click('settings');await click('reset-workspace');await click('reset-submit');
+     await until(()=>run('!document.querySelector("#reset-confirm").open'),'reset');
+     await click('favorites');assert.match(await favorites(),/重新检索/);assert.equal(searches,1);
+     await selectFavorite();
+     await until(()=>searches===2,'explicit rerun');
+     app.exit(0);return;
+   }
    if(phase==='remove'){
      await click('favorites');
      assert.match(await run('document.querySelector("#saved-list").textContent'),/受控网页/);

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Grid · 探索浏览器</title>
+<link rel="stylesheet" href="./screen.css"><script src="./screen.js" defer></script></head><body>
+<svg class="icons" aria-hidden="true"><defs>
+<symbol id="g" viewBox="0 0 20 20"><rect x="3" y="3" width="5" height="5" rx=".8"/><rect x="12" y="3" width="5" height="5" rx=".8"/><rect x="3" y="12" width="5" height="5" rx=".8"/><path d="M12 17l5-5m-3 0h3v3"/></symbol>
+<symbol id="s" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5"/><path d="m12.3 12.3 4 4"/></symbol>
+<symbol id="e" viewBox="0 0 20 20"><path d="M5 15 15 5M7 5h8v8"/></symbol>
+<symbol id="b" viewBox="0 0 20 20"><path d="M5 16V5m0 7c1-5 3-6 7-6h3m-3-3 3 3-3 3"/></symbol>
+<symbol id="x" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+<symbol id="p" viewBox="0 0 20 20"><path d="m4 13 9-9 3 3-9 9H4zm7-7 3 3"/></symbol>
+</defs></svg>
+<div class="window" id="window" data-home="true">
+<header id="chrome" class="toolbar glass">
+  <span class="brand-logo" aria-label="Grid" role="img"><svg aria-hidden="true"><use href="#g"/></svg></span>
+  <nav id="tabs" aria-label="探索标签页"></nav>
+  <button class="tool" id="add" type="button" disabled aria-label="新建标签页" title="新建标签页"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
+  <span class="bar-spacer"></span>
+  <button class="tool" id="history" type="button" aria-label="记录" aria-expanded="false" aria-controls="history-menu" title="记录"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.8"/><path d="M10 6v4l2.6 1.7"/></svg></button>
+  <button class="tool" id="favorites" type="button" aria-label="收藏" aria-expanded="false" aria-controls="favorite-menu" title="收藏"><svg viewBox="0 0 20 20"><path d="m10 2.8 2.2 4.5 5 .7-3.6 3.5.85 5-4.45-2.35L5.55 16.5l.85-5L2.8 8l5-.7z"/></svg></button>
+  <button class="tool" id="settings" type="button" aria-label="设置" aria-expanded="false" aria-controls="settings-menu" title="设置"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14"/><circle cx="7" cy="5" r="1.7"/><circle cx="13" cy="10" r="1.7"/><circle cx="9" cy="15" r="1.7"/></svg></button>
+  <section class="bar-menu glass" id="favorite-menu" hidden><h2>收藏</h2><button id="save" class="menu-action" type="button">收藏当前问题</button><p id="favorite-status" class="empty-favorite" role="status" hidden></p><div id="saved-list"></div></section>
+  <section class="bar-menu glass" id="history-menu" hidden><div id="closed-section" hidden><h2>最近关闭</h2><div id="closed-list"></div></div><h2>本次访问</h2><div id="history-list"></div><button id="clear-history" class="menu-action" type="button">清空本次记录</button><p class="empty-favorite">不影响收藏或网页的前进、后退。</p></section>
+  <section class="bar-menu glass" id="settings-menu" hidden><h2>设置</h2><button id="connection" class="menu-action" type="button">连接搜索和模型</button><p class="empty-favorite" id="sample" hidden>示例模式 · 不调用 API</p><label class="setting"><span>减少动效</span><input id="reduce" type="checkbox"></label><button id="reset-workspace" class="menu-action" type="button">清除本机探索记录</button><p class="empty-favorite">问题、分支、摘录和输入草稿保存在这台设备。</p><p class="empty-favorite" id="workspace-status" role="status" hidden></p></section>
+  <section class="glass" id="workspace-recovery" hidden>
+    <p id="workspace-inline-status" role="status"></p>
+    <button id="workspace-retry" type="button">重试</button>
+    <button id="workspace-copy" type="button">复制草稿</button>
+    <button id="workspace-copy-branch" type="button" hidden>复制继续查草稿</button>
+  </section>
+</header>
+<div id="reader" hidden>
+  <button id="webback" type="button" title="返回资料列表">← 资料</button>
+  <div class="web-controls">
+    <button id="prev-web" type="button" aria-label="上一网页" title="上一网页">←</button>
+    <button id="next-web" type="button" aria-label="下一网页" title="下一网页">→</button>
+    <button id="reload-web" type="button" aria-label="刷新网页" title="刷新网页">↻</button>
+  </div>
+  <span id="weburl"></span><span id="page-favorite-status" role="status" hidden></span><span id="reader-state" role="status"></span>
+  <button id="open-system-readonly" type="button" hidden>系统浏览器打开</button>
+  <button id="save-page" type="button" aria-label="收藏网页" aria-pressed="false" title="收藏网页"><svg viewBox="0 0 20 20"><path d="m10 2.8 2.2 4.5 5 .7-3.6 3.5.85 5-4.45-2.35L5.55 16.5l.85-5L2.8 8l5-.7z"/></svg></button>
+</div>
+<form class="command glass" id="command" aria-label="搜索或打开网址" data-typed="false">
+  <svg class="search-mark" aria-hidden="true"><use href="#s"/></svg>
+  <input id="query" type="text" disabled placeholder="搜索一个问题，或输入网址" aria-label="搜索一个问题，或输入网址" autocomplete="off" maxlength="512" required>
+  <button class="send" type="submit" aria-label="检索" hidden><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 10h11m-4-4 4 4-4 4"/></svg></button>
+</form>
+<p id="global" role="status" hidden></p>
+<section id="pageerror" hidden><h1>没能打开原网页</h1><p>可以重试，或返回刚才的检索。</p><button id="retry-page" type="button">重试</button> <button id="open-system" type="button">用系统浏览器打开</button><p id="system-status" role="status" hidden></p></section>
+<main class="stage" id="stage" inert><div class="reading">
+  <button id="up" type="button" hidden>← 返回上次检索</button>
+  <div class="heading"><h1 id="title" tabindex="-1">资料来源</h1></div>
+  <div class="source-meta"><p id="count" class="source-count" role="status"></p><button id="retry" type="button" hidden>重试</button><button id="stop" type="button" hidden>取消</button></div>
+  <div class="anchor">
+    <ol class="sources" id="sources"></ol>
+  </div>
+  <aside id="dock" class="glass" data-open="false">
+    <button id="toggle" type="button" aria-expanded="false" aria-controls="routes"><svg class="fork"><use href="#b"/></svg><span>继续查</span><svg class="caret"><path d="m6 8 4 4 4-4"/></svg></button>
+    <div id="routes" inert><div class="clip">
+      <div id="suggestions">
+        <div class="divider"></div>
+        <p id="direction-status" role="status" hidden></p><div id="directions"></div><div id="visited" hidden></div>
+        <button class="manual" id="manual" type="button">＋ 自己写检索词</button>
+      </div>
+      <form id="edit-form" hidden><label for="edit-term">检索词</label><input id="edit-term" maxlength="128" required><div class="edit-actions"><button id="cancel" type="button">放弃草稿</button><button class="submit" type="submit">检索 ↵</button></div></form>
+    </div></div>
+  </aside>
+</div></main>
+</div>
+
+<dialog id="dialog"><form id="config">
+<h2>连接搜索和模型</h2><p id="cfg-status" role="status"></p>
+<label>搜索 API 密钥<input type="password" autocomplete="off" id="search-key" maxlength="512" placeholder="DeepSeek Search"></label>
+<label>模型 API 密钥（可选）<input type="password" autocomplete="off" id="model-key" maxlength="512" placeholder="DeepSeek 模型"></label>
+<p>密钥仅在本次运行中使用。启用模型后只把问题和搜索摘录发给模型，用于整理下一步检索方向。</p>
+<div class="key-actions"><button id="clear-search" type="button">断开搜索</button><button id="clear-model" type="button">断开模型</button></div>
+<div class="dialog-actions"><button type="button" id="cancel-settings">取消</button><button type="submit">保存</button></div>
+</form></dialog>
+<dialog id="reset-confirm"><h2>清除本机探索记录？</h2><p>将关闭当前标签，删除保存的问题、分支、摘录和草稿。收藏和本次访问列表不受影响。</p><p id="reset-status" role="status"></p><div class="dialog-actions"><button id="reset-cancel" type="button">取消</button><button id="reset-submit" type="button">清除</button></div></dialog>
+</body></html>

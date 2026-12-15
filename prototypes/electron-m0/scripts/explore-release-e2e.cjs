@@ -1,0 +1,78 @@
+const assert=require('node:assert/strict');
+const {app,BrowserWindow,ipcMain,session}=require('electron');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const data=fs.mkdtempSync(path.join(os.tmpdir(),'grid-release-e2e-'));
+app.setPath('userData',data);
+process.env.GRID_EXPLORE_SAMPLE='1';
+delete process.env.GRID_SEARCH_API_KEY;delete process.env.GRID_MODEL_API_KEY;
+const delayedQuery='等待清空之前发出的检索';
+const oldPage='https://sqlite.org/grid-old', brokenPage='https://sqlite.org/grid-unavailable', nextPage='https://sqlite.org/grid-fresh';
+let oldSearch,oldResponse,externalCalls=0;
+const handle=ipcMain.handle.bind(ipcMain);
+ipcMain.handle=(channel,fn)=>handle(channel,async(event,...args)=>{
+  if(channel==='explore:search'&&args[1]===delayedQuery)await new Promise(lift=>oldSearch=lift);
+  if(channel==='explore:open-system'){externalCalls++;return;}
+  return fn(event,...args);
+});
+require('../dist/explore/main.js');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn,label){for(let i=0;i<120;i++){const v=await fn();if(v)return v;await sleep(50);}throw new Error('Timeout: '+label);}
+function html(title,status=200){return new Response('<title>'+title+'</title><h1>'+title+'</h1>',{status,headers:{'Content-Type':'text/html; charset=utf-8'}});}
+app.whenReady().then(async()=>{
+  const site=session.fromPartition('persist:grid-search-branches');
+  site.protocol.handle('https',r=>{
+    if(r.url===oldPage)return new Promise(lift=>oldResponse=()=>lift(html('旧网页')));
+    if(r.url===brokenPage)return html('Unavailable',503);
+    if(r.url===nextPage)return html('新网页');
+    return Response.error();
+  });
+  const win=await until(()=>BrowserWindow.getAllWindows()[0],'window');
+  const run=j=>win.webContents.executeJavaScript(j);
+  const click=id=>run(`document.getElementById(${JSON.stringify(id)}).click();true`);
+  const input=q=>run(`document.getElementById("query").value=${JSON.stringify(q)};document.getElementById("command").requestSubmit();true`);
+  const tab=i=>run(`document.querySelectorAll('.tab-title')[${i}].click();true`);
+  const historySize=()=>run('document.querySelectorAll("#history-list .entry").length');
+  const searchReady=()=>run('document.querySelectorAll("#sources li").length>0');
+  const openHistory=()=>click('history');
+  await until(()=>run('document.activeElement.id==="query"'),'home');
+  await input(delayedQuery);
+  await until(()=>oldSearch,'search started A');
+  await click('add');
+  await until(()=>run('document.body.querySelector("#stage").inert'),'new tab B');
+  await input(oldPage);
+  await until(()=>oldResponse,'native load started B');
+  await click('add');
+  await until(()=>run('document.querySelectorAll(".tab-item").length===3 && !document.body.classList.contains("viewing")'),'new tab C');
+  await openHistory();await click('clear-history');
+  oldSearch();oldResponse();
+  assert.equal(await historySize(),0);
+  await tab(0);await until(searchReady,'late search result still visible');
+  await openHistory();assert.equal(await historySize(),0,'pre-clear search must not reappear');
+  await input('另一条新问题');
+  await until(()=>run('document.querySelectorAll(".tab-item").length===4 && document.getElementById("query").value==="另一条新问题"'),'new root opens separate tab');
+  await until(searchReady,'new search complete');
+  await openHistory();assert.equal(await historySize(),1,'only post-clear search is recorded');
+  await tab(1);
+  await until(()=>run('document.body.classList.contains("viewing")&&!document.getElementById("save-page").disabled'),'old native page still visible');
+  await openHistory();assert.equal(await historySize(),1,'return to older loaded page must not reinsert it');
+  await click('history');
+  await click('webback');
+  await until(()=>run('!document.body.classList.contains("viewing")'),'exit old website');
+  await input(brokenPage);
+  await until(()=>run('!document.getElementById("pageerror").hidden'),'HTTP 503 is not success');
+  assert.equal(externalCalls,0,'external browser is never automatic');
+  await click('open-system');
+  await until(()=>externalCalls===1,'external fallback explicit action');
+  await click('webback');
+  await until(()=>run('!document.body.classList.contains("viewing")'),'recover from 503');
+  await input(nextPage);
+  await until(()=>run('document.body.classList.contains("viewing")&&!document.getElementById("save-page").disabled'),'valid website loads after failure');
+  await openHistory();assert.equal(await historySize(),2,'post-clear successful website is recorded, 503 is not');
+  await tab(0);
+  assert.equal(await run('document.getElementById("query").value'),delayedQuery);
+  assert(await searchReady());
+  console.log('PASS release cases: delayed search and native load honor history clear, new question preserves original, 503 recovery, explicit external fallback');
+  app.exit(0);
+}).catch(e=>{console.error(e);app.exit(1);});
+app.on('quit',()=>{try{fs.rmSync(data,{recursive:true,force:true});}catch{}});
+setTimeout(()=>{console.error('release fixture timed out');app.exit(1);},29500).unref();

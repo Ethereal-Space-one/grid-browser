@@ -51,6 +51,7 @@
     "test:explore:favorites": "npm run build && node scripts/explore-favorites-e2e.cjs",
     "test:explore:live": "npm run build && electron scripts/explore-live-e2e.cjs",
     "test:explore:close": "npm run build && node scripts/explore-close-e2e.cjs",
+    "test:explore:refresh": "npm run build && node scripts/explore-refresh-e2e.cjs",
     "test:explore:drafts": "npm run build && node scripts/explore-drafts-e2e.cjs",
     "test:package:legacy": "node scripts/smoke-package.cjs",
     "package:legacy:mac": "npm run build && python3 scripts/package-mac.py --mode legacy --output .local/release",

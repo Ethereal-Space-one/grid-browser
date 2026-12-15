@@ -53,6 +53,7 @@ function workspaceNotice(message){
   for(const id of ['workspace-status','workspace-inline-status']){$(id).textContent=message;$(id).hidden=!copy;}
   $('workspace-recovery').hidden=!copy;
   $('workspace-retry').hidden=workspaceBlocked;
+  $('workspace-reread').hidden=!workspaceBlocked;
   const tab=recoveryFor||active;
   $('workspace-copy-branch').hidden=!editorDraft(tab.rounds.get(tab.current),tab===active?editSeed:null);
 }
@@ -63,6 +64,7 @@ function serializeTab(t){
       status:n.status==='searching'||n.interrupted?'interrupted':n.status,
       directionStatus:n.directionStatus==='pending'?'':n.directionStatus,
       scroll:Math.min(10000000,Math.max(0,n.scroll)),
+      ...(n.searchedAt!==undefined?{searchedAt:n.searchedAt}:{}),
       ...(n.id!==t.current&&n.topDraft!==undefined&&n.topDraft!==n.query?{topDraft:n.topDraft}:{}),
       ...(n.branchDraft?{branchDraft:n.branchDraft}:{}),
       ...(n.directionDrafts?.size?{directionDrafts:[...n.directionDrafts]}:{}),
@@ -71,7 +73,7 @@ function serializeTab(t){
 function workspaceState(open=tabs,selected=active,closed=closedTabs){
   const tabs=open.map(serializeTab);
   const allRounds=[...tabs,...closed].flatMap(t=>t.rounds);
-  const v4=allRounds.some(n=>n.directionDrafts?.length);
+  const v4=allRounds.some(n=>n.directionDrafts?.length||n.searchedAt!==undefined);
   const extra=allRounds.some(n=>n.topDraft!==undefined||n.branchDraft!==undefined);
   const state={version:v4?4:extra?3:closed.length?2:1,active:selected.id,tabs};
   if(closed.length)state.closed=closed;
@@ -88,12 +90,15 @@ function enqueue(fn){
 }
 async function persist(next){
   if(next===lastWorkspace)return;
-  if(next)await api['workspace-save'](JSON.parse(next));
+  if(next){const result=await api['workspace-save'](JSON.parse(next));if(result?.ok===false)throw Object.assign(new Error('Storage write failed'),{issue:result.issue});}
   else await api['workspace-clear']();
   lastWorkspace=next;
 }
 const saveError='未能保存本次探索。刚才输入的内容仍在，请重试或复制草稿。';
-const blockedError='未能读取上次探索，原记录未覆盖。新输入无法保存，请先复制草稿。';
+const blockedError='未能读取上次探索，原记录未覆盖。新输入无法保存，请先导出草稿。';
+const readMessages={invalid:'上次探索记录损坏，原文件未覆盖。', 'unsupported-version':'上次探索由不兼容的版本保存，原文件未覆盖。', 'too-large':'上次探索超过本机读取上限，原文件未覆盖。',unreadable:'上次探索无法读取，请检查文件和权限。'};
+const saveMessages={'too-large':'已到本地保存上限。请先导出草稿，再删除不需要的记录。',full:'磁盘空间不足。腾出空间后可重试，也可先导出草稿。','read-only':'没有写入权限。权限恢复后可重试，也可先导出草稿。'};
+let workspaceIssue;
 function flushWorkspace(){
   clearTimeout(saveTimer);
   return enqueue(async()=>{
@@ -102,7 +107,7 @@ function flushWorkspace(){
     if(!workspaceReady)return false;
     if(workspaceBlocked){
       if(!tabs.some(t=>t.root||t.draft))return true;
-      workspaceNotice(blockedError);return false;
+      workspaceNotice(readMessages[workspaceIssue]||blockedError);return false;
     }
     try{
       // A write acknowledges only the bytes it actually committed.
@@ -111,7 +116,7 @@ function flushWorkspace(){
       while(sent!==snapshot());
       if(!recoveryFor)workspaceNotice('');
       return true;
-    }catch{workspaceNotice(saveError);return false;}
+    }catch(e){workspaceNotice(saveMessages[e?.issue]||saveError);return false;}
   });
 }
 window.gridFlushWorkspace=()=>flushWorkspace();
@@ -128,7 +133,7 @@ window.gridCancelClose=()=>{
 function scheduleWorkspace(){
   if(!workspaceReady||workspaceResetting)return;
   if(workspaceBlocked){
-    if(tabs.some(t=>t.root||t.draft))workspaceNotice(blockedError);
+    if(tabs.some(t=>t.root||t.draft))workspaceNotice(readMessages[workspaceIssue]||blockedError);
     return;
   }
   clearTimeout(saveTimer);saveTimer=setTimeout(flushWorkspace,180);
@@ -146,7 +151,7 @@ function hydrate(t){
 }
 function restoreWorkspace(stored){
   if(stored.warning){
-    workspaceBlocked=true;workspaceNotice(blockedError);
+    workspaceBlocked=true;workspaceIssue=stored.issue;workspaceNotice(readMessages[workspaceIssue]||blockedError);
     return;
   }
   if(!stored.state)return;
@@ -289,7 +294,7 @@ async function moveTab(plan,fail,allowWhileBlocked=false){
           if(!allowWhileBlocked||next.snapshot!==before){fail(blockedError);return false;}
         }else{
           try{await persist(next.snapshot);}
-          catch{fail(saveError);return false;}
+          catch(e){fail(saveMessages[e?.issue]||saveError);return false;}
         }
         stow();
         if(before!==snapshot())continue;
@@ -363,12 +368,12 @@ function change(t,n,focus=true){
   showDock(false);closeEdit();flash('');activeView();scheduleWorkspace();
   requestAnimationFrame(()=>{if(t===active&&t.current===n.id&&!pageWasOpen){window.scrollTo(0,n.scroll);if(focus)$('title').focus({preventScroll:true});}});
 }
-function newRound(t,q,parent){
+function newRound(t,q,parent,refresh=false){
   q=compact(q);if(!q||t!==active)return;
   if([...q].length>128){flash('检索词最多 128 字。');return;}
   if(parent){
     const prior=parent.children.map(id=>t.rounds.get(id)).find(n=>n?.query===q);
-    if(prior){change(t,prior);return true;}
+    if(prior&&!refresh){change(t,prior);return true;}
   }else if(t.root?.query===q){change(t,t.root);return true;}
   else clear(t);
   if(t.rounds.size>=64){flash('这个问题已有 64 轮检索，可以新建一个标签继续。');return;}
@@ -386,7 +391,7 @@ async function fetchRound(t,n){
   try{
     const hits=await api.search(n.id+'-s',n.query);
     if(!live())return;
-    n.hits=hits;n.status='ready';if(startedIn===historyEpoch)record('query',n.query,n.query);sync(t,n);
+    n.hits=hits;n.searchedAt=Date.now();n.status='ready';if(startedIn===historyEpoch)record('query',n.query,n.query);sync(t,n);
     if(!hits.length||(!cfg.model&&!cfg.sample))return;
     n.directionStatus='pending';sync(t,n);
     try{
@@ -432,8 +437,8 @@ function renderDirections(n){
     editButton.append(svg('p'));
     const line=document.createElement('div');line.className='choice-line';line.append(route,editButton);box.append(line);
     const references=document.createElement('div');references.className='direction-references';
-    references.setAttribute('aria-label','方向的资料依据');
-    const prefix=document.createElement('span');prefix.textContent='依据';references.append(prefix);
+    references.setAttribute('aria-label','来自搜索摘要的线索');
+    const prefix=document.createElement('span');prefix.textContent='来自搜索摘要';references.append(prefix);
     for(const id of d.sourceIds){
       const source=n.hits[id-1];if(!source)continue;
       const link=button(String(id),()=>{
@@ -465,7 +470,9 @@ function render(){
   if(parent){$('up').title=parent.query;$('up').setAttribute('aria-label','返回上次检索：'+parent.query);}
   if($('title').textContent!==n.query)$('title').textContent=n.query;
   const status=n.status==='searching'?'正在检索资料…':n.status==='error'?n.error:n.hits.length?n.hits.length+' 条来源 · '+(n.restored?'上次保存的摘录 · 未刷新':cfg.sample?'固定样例':'搜索摘录'):'没有找到资料，可以换个问法。';
-  if($('count').textContent!==status)$('count').textContent=status;
+  const display=n.status==='ready'?status+' · '+(n.searchedAt===undefined?'检索时间未记录':'检索于 '+new Date(n.searchedAt).toLocaleString()):status;
+  if($('count').textContent!==display)$('count').textContent=display;
+  $('refresh-search').hidden=n.status!=='ready';
   $('retry').hidden=n.status!=='error';$('stop').hidden=n.status!=='searching'&&n.directionStatus!=='pending';
   const note=n.directionStatus==='pending'?'正在整理可查的方向。你可以先看原文。':n.directionStatus==='failed'?'方向暂不可用，可以自己输入检索词。':n.directionStatus==='empty'?'没有找到有明确依据的方向，你仍可自己写检索词。':'';
   $('direction-status').hidden=!note;
@@ -473,9 +480,9 @@ function render(){
   if(n!==renderedRound||n.directions!==seenDirections){renderDirections(n);seenDirections=n.directions;}
   labelDirectionEditors(n);
   if(n!==renderedRound||n.hits!==seenHits){renderSources(n);seenHits=n.hits;}
-  const signature=n.id+';'+n.children.join(',');
+  const signature=n.id+';'+n.children.map(id=>id+':'+(active.rounds.get(id)?.searchedAt??'')).join(',');
   if(signature!==seenVisited){
-    $('visited').replaceChildren(...n.children.map(id=>active.rounds.get(id)).filter(Boolean).map(child=>button('↳ '+child.query,()=>change(active,child),'menu-row')));
+    $('visited').replaceChildren(...n.children.map(id=>active.rounds.get(id)).filter(Boolean).map(child=>button('↳ '+child.query+(child.query===n.query&&child.searchedAt!==undefined?' · '+new Date(child.searchedAt).toLocaleString():''),()=>change(active,child),'menu-row')));
     $('visited').hidden=!n.children.length;seenVisited=signature;
   }
   renderedRound=n;
@@ -610,6 +617,7 @@ $('edit-form').onsubmit=e=>{
 };
 $('up').onclick=()=>{const p=active.rounds.get(here()?.parent);if(p)change(active,p);};
 $('retry').onclick=()=>{if(here())void fetchRound(active,here());};
+$('refresh-search').onclick=()=>{const n=here();if(n?.status==='ready')newRound(active,n.query,n,true);};
 $('stop').onclick=()=>{if(here())stop(active,here());};
 $('add').onclick=()=>addTab();
 $('webback').onclick=()=>void api.back();
@@ -754,6 +762,44 @@ $('config').onsubmit=async e=>{
   catch{$('cfg-status').textContent='密钥格式无效。';}
 };
 $('workspace-retry').onclick=()=>{if(recoveryFor)void remove(recoveryFor);else void flushWorkspace();};
+$('workspace-reread').onclick=async()=>{
+  if(!workspaceReady||!workspaceBlocked||workspaceResetting)return;
+  const action=$('workspace-reread');
+  const initial=active;
+  if(snapshot()||pageWasOpen){workspaceNotice('先导出当前草稿，再重启 Grid 读取原记录，避免覆盖手头内容。');return;}
+  action.disabled=true;
+  try{
+    const stored=await api['workspace-read']();
+    if(workspaceResetting||initial!==active||snapshot()||pageWasOpen)return;
+    if(stored.warning){restoreWorkspace(stored);return;}
+    workspaceBlocked=false;workspaceIssue=undefined;
+    restoreWorkspace(stored);renderTabs();activeView();
+    void api['reader-select'](active.id).catch(()=>{});
+    workspaceNotice('');$('query').focus();
+  }catch{workspaceNotice(readMessages.unreadable);}
+  finally{action.disabled=false;}
+};
+$('workspace-export-drafts').onclick=async()=>{
+  const action=$('workspace-export-drafts');
+  const blocks=[];
+  const add=(query,kind,value)=>{if(value?.trim())blocks.push(query+'｜'+kind+'\n'+value);};
+  for(const t of [...tabs.map(serializeTab),...closedTabs]){
+    const current=t.rounds.find(n=>n.id===t.current);
+    if(t.draft!==current?.query)add(current?.query||'新探索','顶部草稿',t.draft);
+    for(const n of t.rounds){
+      add(n.query,'顶部草稿',n.topDraft);
+      add(n.query,'手写分支草稿',n.branchDraft);
+      for(const [seed,draft] of n.directionDrafts||[])add(n.query,'改词草稿：'+seed,draft);
+    }
+  }
+  if(!blocks.length){$('workspace-inline-status').textContent='没有可导出的输入草稿。';return;}
+  action.disabled=true;
+  try{
+    if(await api['workspace-export-drafts']('# Grid Explore 草稿\n\n'+blocks.join('\n\n---\n\n')+'\n'))
+      $('workspace-inline-status').textContent='已导出探索草稿；原记录未修改。';
+  }catch{$('workspace-inline-status').textContent='导出失败，请选一个可写、新的文件名后重试。';}
+  finally{action.disabled=false;}
+};
 async function copyRecoveryDraft(draft){
   if(!draft){$('workspace-inline-status').textContent='这个标签没有可复制的输入草稿。';return;}
   try{await api['workspace-copy-draft'](draft);$('workspace-inline-status').textContent='已复制输入草稿到剪贴板。';}

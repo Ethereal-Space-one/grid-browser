@@ -42,6 +42,7 @@ jobs:
           npm run test:explore:favorites
           npm run test:explore:close
           npm run test:explore:drafts
+          npm run test:explore:refresh
       - name: Check default source startup
         if: runner.os == 'macOS'
         working-directory: prototypes/electron-m0

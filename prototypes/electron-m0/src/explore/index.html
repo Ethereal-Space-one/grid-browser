@@ -24,6 +24,8 @@
   <section class="glass" id="workspace-recovery" hidden>
     <p id="workspace-inline-status" role="status"></p>
     <button id="workspace-retry" type="button">重试</button>
+    <button id="workspace-reread" type="button" hidden>重新读取本机记录</button>
+    <button id="workspace-export-drafts" type="button">导出全部草稿</button>
     <button id="workspace-copy" type="button">复制草稿</button>
     <button id="workspace-copy-branch" type="button" hidden>复制继续查草稿</button>
   </section>
@@ -49,7 +51,7 @@
 <main class="stage" id="stage" inert><div class="reading">
   <button id="up" type="button" hidden>← 返回上次检索</button>
   <div class="heading"><h1 id="title" tabindex="-1">资料来源</h1></div>
-  <div class="source-meta"><p id="count" class="source-count" role="status"></p><button id="retry" type="button" hidden>重试</button><button id="stop" type="button" hidden>取消</button></div>
+  <div class="source-meta"><p id="count" class="source-count" role="status"></p><button id="refresh-search" type="button" hidden>重新查</button><button id="retry" type="button" hidden>重试</button><button id="stop" type="button" hidden>取消</button></div>
   <div class="anchor">
     <ol class="sources" id="sources"></ol>
   </div>

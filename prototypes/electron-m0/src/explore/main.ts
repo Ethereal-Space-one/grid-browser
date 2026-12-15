@@ -1,5 +1,6 @@
 import { app,BrowserWindow,ipcMain,session,shell,dialog,clipboard } from 'electron';
 import path from 'node:path';
+import { writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { classifyInput,checkedUrl } from '../intent';
@@ -8,7 +9,7 @@ import { searchHitSchema } from '../contracts/browsing';
 import { sources,query } from './sources';
 import { Readers } from './readers';
 import { readerRequestDecision } from './reader-policy';
-import { ExploreWorkspace } from './workspace';
+import { ExploreWorkspace, WorkspaceStorageError } from './workspace';
 import { ExploreFavorites } from './favorites';
 
 const smoke=process.argv.includes('--explore-smoke');
@@ -59,7 +60,19 @@ action('favorites-save',value=>{
   return favorites.save(value);
 });
 action('workspace-read',()=>smoke?{state:null,warning:false}:workspace.read());
-action('workspace-save',value=>{if(!smoke)workspace.save(value);});
+action('workspace-save',value=>{
+  try{if(!smoke)workspace.save(value);return {ok:true};}
+  catch(e){return {ok:false,issue:e instanceof WorkspaceStorageError?e.kind:'unavailable'};}
+});
+action('workspace-export-drafts',async value=>{
+  const content=z.string().min(1).max(4_000_000).parse(value);
+  if(smoke||!win)throw new Error('Window not available');
+  const result=await dialog.showSaveDialog(win,{title:'导出探索草稿',defaultPath:'Grid-Explore-drafts.md',filters:[{name:'Markdown',extensions:['md']}]});
+  if(result.canceled||!result.filePath)return false;
+  if(path.extname(result.filePath).toLowerCase()!=='.md')throw new Error('Expected a Markdown filename');
+  await writeFile(result.filePath,content,{encoding:'utf8',mode:0o600,flag:'wx'});
+  return true;
+});
 action('workspace-clear',()=>{if(!smoke)workspace.clear();});
 action('workspace-copy-draft',async value=>{if(!smoke)await clipboard.writeText(z.string().max(512).parse(value));});
 action('config',()=>({search:!!searchKey,model:!!modelKey,sample}));

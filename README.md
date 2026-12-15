@@ -19,6 +19,8 @@ GRID_EXPLORE_SAMPLE=1 npm run start:explore
 
 要搜索真实资料，去掉 `GRID_EXPLORE_SAMPLE=1`，在设置里配置自己的 Search API key。模型 API key 可选，只用于整理可选的继续检索方向；不会替你选择路径或下结论。恢复工作区不会自动重新检索或重开原网页。
 
+开发分支 `explore` 上也可以用 `GRID_EXPLORE_SAMPLE=1 npm start` 运行新版；上面的公开预览标签继续用 `start:explore`。
+
 ## 维护与历史版本
 
 **Grid Explore 是唯一维护中的版本。** 新功能和后续发布从 [`explore`](https://github.com/Ethereal-Space-one/grid-browser/tree/explore) 继续。旧 [Grid Preview 0.2.3](https://github.com/Ethereal-Space-one/grid-browser/releases/tag/v0.2.3) 已归档，不再更新；原下载和旧版资料仍保留。新版使用独立的应用资料档，不会迁移或覆盖旧 Preview 数据。

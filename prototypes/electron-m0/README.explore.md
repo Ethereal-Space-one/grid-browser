@@ -1,6 +1,6 @@
 # Grid Explore · 搜索、读原文、按需分支
 
-这是独立于 Grid Preview 0.2.3 的 Grid Explore 0.3.0 预览；不是旧工作台的升级替换。不会迁移旧版资料，也不改变 `npm start` 的启动入口。使用源码需要 Node.js 22.12+。
+这是独立于 Grid Preview 0.2.3 的 Grid Explore 0.3.0 预览；不是旧工作台的升级替换。不会迁移旧版资料。在当前开发分支，`npm start` 和 `npm run start:explore` 都进入 Explore；此前发布的标签请使用其对应文档。使用源码需要 Node.js 22.12+。
 
 ```sh
 cd prototypes/electron-m0
@@ -43,8 +43,10 @@ Electron 集成测试用临时资料档和拦截的原网页夹具，覆盖多�
 
 ```sh
 npm ci
-npm run package:explore:mac
-npm run test:package:explore
+npm run package:mac
+npm run test:package:mac
 ```
 
-输出在 `.local/explore/`。本地打包只做临时签名，不做 Apple 公证。此预览仅面向愿意测试的 Apple Silicon Mac 用户，不作为稳定版或系统安全提示的替代。正式发布前，在目标 Mac 核验实际归档、签名、安装后入口、桌面交互和此前保留的旧工作台回归。候选包、日志和源码均不包含 API 密钥。
+输出在 `.local/explore/`。本地打包只做临时签名，不做 Apple 公证。此预览仅面向愿意测试的 Apple Silicon Mac 用户，不作为稳定版或系统安全提示的替代。归档检查读取 ZIP 的 SHA-256 清单，解压后核对版本、架构、Bundle ID 与签名，再从临时资料档启动。也可把实际交付的 ZIP 路径传给 `npm run test:package:mac -- /path/to/Grid-Explore.zip`；对应的同名 `.sha256` 或发版用的 `SHA256SUMS.txt` 应放在旁边。打开已经构建的本地应用但不验 ZIP，可用 `npm run test:bundle:explore`。
+
+新版 CI 将共享契约与 Explore 检查作为门禁。旧 Preview 的 DOM、原生回归与 Swift 样机检查留在独立归档工作流；它不会在 Explore 提交上自动运行。需要调查旧工具时，可在 `archive-check/**` 分支运行该工作流，或从本地显式执行 `npm run start:legacy`、`npm run test:legacy`、`npm run package:legacy:mac` 和 `npm run test:package:legacy`。旧版已发布包和资料保持原样。候选包、日志和源码均不包含 API 密钥。

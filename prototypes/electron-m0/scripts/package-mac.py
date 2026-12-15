@@ -5,13 +5,13 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 repo=root.parents[1]
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--output',default='.local/release',help='Output directory inside .local')
+parser.add_argument('--output',help='Output directory inside .local (default depends on mode)')
 parser.add_argument('--build-number',default='1')
 parser.add_argument('--label',default='local-preview')
-parser.add_argument('--mode',choices=['legacy','explore'],default='legacy')
+parser.add_argument('--mode',choices=['legacy','explore'],default='explore')
 args=parser.parse_args()
 if not re.fullmatch(r'\d{1,4}(?:\.\d{1,2}){0,2}',args.build_number): parser.error('Use a numeric major.minor.patch build number')
-output=(root/args.output).resolve()
+output=(root/(args.output or ('.local/explore' if args.mode=='explore' else '.local/release'))).resolve()
 if root/'.local' not in output.parents: parser.error('Output must be a subdirectory of .local')
 output.mkdir(parents=True, exist_ok=True)
 name='Grid Explore' if args.mode=='explore' else 'Grid Preview'
@@ -26,7 +26,7 @@ stage.mkdir()
 pkg=json.loads((root/'package.json').read_text())
 pkg['name']='grid-explore' if args.mode=='explore' else 'grid-preview'
 pkg['productName']=name
-if args.mode=='explore': pkg['main']='dist/explore/main.js'
+pkg['main']='dist/explore/main.js' if args.mode=='explore' else 'dist/main.js'
 pkg['devDependencies']={}
 pkg['scripts']={}
 # Keep dependency metadata matching the lockfile for reproducible npm ci.

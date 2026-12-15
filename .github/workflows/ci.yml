@@ -30,6 +30,23 @@ jobs:
       - name: Build and check M0 contracts
         working-directory: prototypes/electron-m0
         run: npm test
+      - name: Check exploration provider contracts
+        working-directory: prototypes/electron-m0
+        run: npm run test:explore
+      - name: Check exploration desktop release gates
+        if: runner.os == 'macOS'
+        working-directory: prototypes/electron-m0
+        run: |
+          npm run test:explore:e2e
+          GRID_NO_KEYS=1 npm run test:explore:e2e
+          npm run test:explore:reader
+          npm run test:explore:release
+          npm run test:explore:resume
+          npm run test:explore:favorites
+          npm run test:explore:close
+          npm run test:explore:drafts
+          npm run package:explore:mac
+          npm run test:package:explore
       - name: Install production UI regression dependencies
         working-directory: prototypes/electron-m0
         run: npm run test:quote:setup

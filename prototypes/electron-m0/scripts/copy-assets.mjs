@@ -16,3 +16,6 @@ cpSync('src/renderer/judgment.css', 'dist/renderer/judgment.css');
 cpSync('src/renderer/storage.css', 'dist/renderer/storage.css');
 
 for (const file of ['reading-shell.css','map.html','map.css']) cpSync(`src/renderer/${file}`, `dist/renderer/${file}`);
+
+mkdirSync('dist/explore', { recursive: true });
+for (const file of ['index.html','screen.css','screen.js','preload.cjs']) cpSync(`src/explore/${file}`, `dist/explore/${file}`);

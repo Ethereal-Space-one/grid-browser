@@ -1,0 +1,7 @@
+# Grid Explore: durable favorites
+
+- Question and page bookmarks are acknowledged only after the main process validates and writes a flushed temporary file, then atomically replaces the previous snapshot. A failed write leaves the visible bookmark state unchanged. This targets process crashes, not a system-wide power-loss guarantee.
+- The non-sample Explore profile bootstraps from that renderer's old favorites only when there is no snapshot. Existing snapshots, including empty ones, win. Corrupt snapshots are not overwritten; the interface reports them as unavailable. Sample mode has its own empty-start store.
+- Clear exploration and clear current visits do not clear favorites. No cross-app or legacy Grid data migration.
+- Run: `npm run test:explore`, `npm run test:explore:favorites`, `npm run test:explore:resume`. The favorites executable test adds and removes a question and a native page, force-kills only the disposable Electron process after its visible save acknowledgement, and verifies disk and reopened state. It also checks that failure is not acknowledged as success.
+- macOS package check: official v0.2.3 Apple Silicon package plus this independently signed Explore build launched in both orders under fresh, isolated macOS home directories with no user-data-dir flag. Distinct live processes and profile files, untouched synthetic legacy marker. This did not use the user's regular data. Real human Chinese IME and Developer ID notarization remain unverified.

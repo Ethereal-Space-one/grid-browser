@@ -1,10 +1,12 @@
 # Grid Browser
 
+> **Grid Explore 0.3.0 · 预览 1**：用搜索 API 找资料、在独立标签里读原文，再由你决定是否继续某条检索。见 [运行与复测说明](prototypes/electron-m0/README.explore.md)。不替换已发布的 Grid Preview。
+
 Grid 是从用户意图出发的开源浏览器：让人更快找到、理解并使用真实网页，同时始终掌控方向。当前仍处 **T0/G1 对照实验**，不是可日用的正式浏览器。产品原型采用 Electron/Chromium，首发面向 macOS 开发者；现有 Swift/WebKit 样机已冻结，仅保留历史对照。
 
 从 [PLAN.md](./PLAN.md) 的用户目标开始，技术路线和验收门槛见 [TECHNICAL_PLAN.md](./TECHNICAL_PLAN.md)。Grid 早期使用 Lattice 开发代号；实验性 `.lattice` 证据格式是独立的按需能力。
 
-当前版本 **0.2.3 开发者预览**。关闭标签时，如果旧草稿仍在写入而新输入未能保存，Grid 会保留标签和输入。处理原因并重试，确认「已保存」后再关闭。仅提供 macOS Apple Silicon 临时签名包，未经 Apple 公证。下载与升级见 [0.2.3 发布说明](./docs/releases/0.2.3.md)。
+现有公开版本 **Grid Preview 0.2.3**。关闭标签时，如果旧草稿仍在写入而新输入未能保存，Grid 会保留标签和输入。处理原因并重试，确认「已保存」后再关闭。仅提供 macOS Apple Silicon 临时签名包，未经 Apple 公证。下载与升级见 [0.2.3 发布说明](./docs/releases/0.2.3.md)。
 
 ## 开始使用当前 Electron 原型
 

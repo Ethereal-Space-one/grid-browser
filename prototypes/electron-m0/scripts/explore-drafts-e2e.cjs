@@ -4,6 +4,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const parent='SQLite 和 PostgreSQL 有什么不同？',child='SQLite 备份文档';
 const parentTop='父层独立输入',childTop='子层独立输入',parentBranch='父层铅笔未发送',childBranch='子层手写未发送';
 const favorite='PostgreSQL 备份';
+const parentManual='父层手写未发送',secondPencil='第二方向未发送';
 if(!process.versions.electron){
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'grid-draft-test-'));
   try{
@@ -60,16 +61,25 @@ if(!process.versions.electron){
       await click('#toggle');await click('#manual');await text('#edit-term',child,true);
       await until(()=>run('document.querySelector("#sources").textContent.includes("Online Backup")'),'child results');
       await text('#query',childTop);await click('#toggle');await click('#manual');await text('#edit-term',childBranch);
-      await click('#up');await text('#query',parentTop);await click('#toggle');await click('#edit-0');await text('#edit-term',parentBranch);
+      await click('#up');await text('#query',parentTop);await click('#toggle');await click('#manual');await text('#edit-term',parentManual);
+      const escape=()=>run('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));true');
+      await escape();await click('#edit-0');
+      assert.equal(await value('#edit-term'),'SQLite PostgreSQL 并发写入 官方文档');
+      await text('#edit-term',parentBranch);await escape();await click('#edit-1');
+      assert.equal(await value('#edit-term'),'SQLite PostgreSQL 备份恢复 官方文档');
+      await text('#edit-term',secondPencil);
       assert.equal(await flush(),true);
-      assert.equal(store().version,3);
+      assert.equal(store().version,4);
       const rows=store().tabs[0].rounds;
       assert.equal(rows.find(r=>r.query===child).topDraft,childTop);
       assert.equal(rows.find(r=>r.query===child).branchDraft,childBranch);
-      assert.equal(rows.find(r=>r.query===parent).branchDraft,parentBranch);
+      assert.equal(rows.find(r=>r.query===parent).branchDraft,parentManual);
+      assert.deepEqual(rows.find(r=>r.query===parent).directionDrafts,[
+        ['SQLite PostgreSQL 并发写入 官方文档',parentBranch],['SQLite PostgreSQL 备份恢复 官方文档',secondPencil],
+      ]);
       await click('#add');await text('#query','另一个标签');
       await click('#tabs .tab-item:first-child .tab-title');assert.equal(await value('#query'),parentTop);
-      await click('#toggle');await click('#manual');assert.equal(await value('#edit-term'),parentBranch);
+      await click('#toggle');await click('#edit-0');assert.equal(await value('#edit-term'),parentBranch);
       await click('#tabs .tab-item:first-child .tab-close');
       await until(async()=>await count()===1,'tab closed and saved');
       assert.equal(store().closed[0].draft,parentTop);
@@ -79,8 +89,11 @@ if(!process.versions.electron){
       await click('#history');await click('#closed-list .entry');
       await until(async()=>await count()===2,'closed tab reopen');
       assert.equal(await value('#query'),parentTop);
-      await click('#toggle');await click('#manual');assert.equal(await value('#edit-term'),parentBranch);
+      await click('#toggle');await click('#edit-0');assert.equal(await value('#edit-term'),parentBranch);
       await click('#cancel');assert.equal(await value('#query'),parentTop);
+      await click('#manual');assert.equal(await value('#edit-term'),parentManual);
+      await click('#cancel');await click('#edit-1');assert.equal(await value('#edit-term'),secondPencil);
+      await run('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));true');
       await click('#visited button');assert.equal(await value('#query'),childTop);
       await click('#toggle');await click('#manual');assert.equal(await value('#edit-term'),childBranch);
       assert.equal(await flush(),true);
@@ -94,8 +107,10 @@ if(!process.versions.electron){
     }else if(phase==='verify-cancel'){
       assert.equal(await value('#query'),childTop);
       await click('#toggle');await click('#manual');assert.equal(await value('#edit-term'),childBranch);
+      assert.equal(await run('document.querySelector("#title").textContent'),child);
       await click('#up');assert.equal(await value('#query'),parentTop);
-      await click('#toggle');await click('#manual');assert.equal(await value('#edit-term'),'');
+      assert.equal(await run('document.querySelector("#title").textContent'),parent);
+      await click('#toggle');await click('#edit-0');assert.equal(await value('#edit-term'),'SQLite PostgreSQL 并发写入 官方文档');
       assert.equal(sent,0);assert.equal(organized,0);assert.equal(opened,0);
     }else{
       await text('#query',parent,true);

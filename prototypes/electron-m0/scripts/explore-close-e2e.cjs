@@ -130,7 +130,7 @@ if(!process.versions.electron){
       assert.equal(await clipboard.readText(),copied);
       await click('add');await input('第二个未保存草稿');
       await click('workspace-export-drafts');
-      await until(()=>fs.existsSync(draftExport),'exported drafts');
+      await until(()=>run('document.getElementById("workspace-inline-status").textContent.includes("已导出探索草稿")'),'export acknowledged');
       const exported=fs.readFileSync(draftExport,'utf8');
       assert.match(exported,/原文件坏了，但这句不能丢/);
       assert.match(exported,/第二个未保存草稿/);

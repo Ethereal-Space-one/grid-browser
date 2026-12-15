@@ -90,7 +90,7 @@ function enqueue(fn){
 }
 async function persist(next){
   if(next===lastWorkspace)return;
-  if(next){const result=await api['workspace-save'](JSON.parse(next));if(result?.ok===false)throw Object.assign(new Error('Storage write failed'),{issue:result.issue});}
+  if(next){const result=await api['workspace-save'](JSON.parse(next));if(result?.ok!==true)throw Object.assign(new Error('Storage write failed'),{issue:result?.issue});}
   else await api['workspace-clear']();
   lastWorkspace=next;
 }
@@ -605,7 +605,7 @@ $('toggle').onclick=()=>{const open=$('routes').inert;showDock(open);if(!open)cl
 $('manual').onclick=e=>edit(null,e.currentTarget);
 $('cancel').onclick=()=>{
   const n=here();if(n){storeEditorDraft(n,editSeed,'');labelDirectionEditors(n);}
-  closeEdit(true);if(n)renderManual(n);scheduleWorkspace();
+  if(n)renderManual(n);closeEdit(true);scheduleWorkspace();
 };
 $('edit-form').onsubmit=e=>{
   e.preventDefault();const n=here();
@@ -705,7 +705,11 @@ function paintSaved(){
   const items=[...saved].map(([key,item])=>{
     const found=locateSaved(item), q=favoriteQuery(item);
     const root=found&&(found.closed?found.t.rounds.find(n=>n.id===found.t.root):found.t.root);
-    const title=root&&root.query!==q?q+' · '+root.query:q;
+    const base=root&&root.query!==q?q+' · '+root.query:q;
+    const rounds=found&&(found.closed?found.t.rounds:[...found.t.rounds.values()]);
+    const ordinal=rounds?rounds.findIndex(n=>n.id===found.n.id)+1:0;
+    const time=found?.n.searchedAt;
+    const title=typeof item==='string'||!found?base:base+' · 第 '+ordinal+' 轮'+(time===undefined?'':' · '+new Date(time).toLocaleString());
     return row('query',key,title,()=>void openSaved(item,!found),savedAction(found));
   });
   for(const [url,title] of pages)items.push(row('page',url,title,()=>void openVisit(url)));

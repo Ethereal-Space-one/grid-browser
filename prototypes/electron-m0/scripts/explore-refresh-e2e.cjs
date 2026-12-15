@@ -9,6 +9,7 @@ if(!process.versions.electron){
     const flags=process.platform==='linux'?['--ozone-platform=headless','--disable-gpu']:[];
     const result=require('node:child_process').spawnSync(require('electron'),[...flags,__filename],{env,stdio:'inherit',timeout:32000});
     if(result.error)throw result.error;assert.equal(result.status,0);
+    assert.equal(fs.readFileSync(path.join(base,'assertions-passed'),'utf8'),'ok');
   }finally{fs.rmSync(base,{recursive:true,force:true});}
 }else{
   const {app,BrowserWindow,ipcMain}=require('electron');
@@ -63,6 +64,7 @@ if(!process.versions.electron){
     assert.ok(before.searchedAt&&after.searchedAt>=before.searchedAt);
     assert.equal(after.parent,before.id);
     assert.equal(tab.rounds.length,3);
+    fs.writeFileSync(path.join(profile,'assertions-passed'),'ok');
     console.log('PASS explicit refresh preserves earlier results, failed refresh is isolated, and timestamps persist');
     win.close();
   }).catch(error=>{console.error(error);app.exit(1);});

@@ -74,6 +74,16 @@ if(!process.versions.electron){
     assert.equal(await run('document.getElementById("query").value'),'刷新轮的未发送草稿');
     assert.equal(searched,3,'reopening an exact visit must not fetch new evidence');
 
+    // Submitting the existing refreshed term must stay on that exact round,
+    // rather than silently restoring the older root with identical query.
+    const term=await run('document.getElementById("title").textContent');
+    await setDraft(term);await run('document.getElementById("query").focus();document.getElementById("command").requestSubmit();true');
+    await until(()=>run('document.activeElement.id==="title"'),'same refreshed round focused');
+    assert.equal(await run('document.getElementById("sources").textContent'),refreshed);
+    assert.equal(searched,3);
+    assert.equal(organized,2);
+    await setDraft('刷新轮的未发送草稿');
+
     assert.equal(await run('window.gridFlushWorkspace()'),true);
     const state=JSON.parse(fs.readFileSync(path.join(profile,'search-branches-preview','explore-sample-workspace.json'),'utf8'));
     assert.equal(state.version,4);const tab=state.tabs[0], before=tab.rounds.find(r=>r.id===tab.root),after=tab.rounds.find(r=>r.id===tab.current);

@@ -584,7 +584,12 @@ $('command').onsubmit=async e=>{
     const r=await api.intent(v);
     if(t!==active||g!==pendingIntent)return;
     if(r.kind==='url')await openSource(r.url,'query');
-    else if(t.root&&t.root.query!==compact(r.query)){
+    else if(here()?.query===compact(r.query)){
+      // The composer already shows this exact round (including a refreshed
+      // round). Enter consumes the draft, not another provider request.
+      const current=here();
+      setTopDraft(t,current.query);change(t,current);
+    }else if(t.root&&t.root.query!==compact(r.query)){
       if([...compact(r.query)].length>128){flash('检索词最多 128 字。');return;}
       const next=makeTab();
       if(!next)return;

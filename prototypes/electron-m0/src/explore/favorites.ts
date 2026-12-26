@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 
@@ -24,7 +24,7 @@ export class ExploreFavorites{
   }
   load(legacy:unknown):Favorites{
     let fd:number|undefined;
-    try{fd=openSync(this.file,'r');}
+    try{fd=openSync(this.file,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);}
     catch(e){
       if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e;
       return this.save(this.sample?{saved:[],pages:[]}:legacy);
@@ -32,7 +32,15 @@ export class ExploreFavorites{
     try{
       const stat=fstatSync(fd);
       if(!stat.isFile()||stat.size>LIMIT)throw new Error('Invalid favorites file');
-      return schema.parse(JSON.parse(readFileSync(fd,'utf8')));
+      const bytes=Buffer.alloc(stat.size);
+      for(let offset=0;offset<bytes.length;){
+        const n=readSync(fd,bytes,offset,bytes.length-offset,offset);
+        if(!n)throw new Error('Favorites file changed during read');
+        offset+=n;
+      }
+      const end=fstatSync(fd);
+      if(end.size!==stat.size||end.mtimeMs!==stat.mtimeMs||end.ctimeMs!==stat.ctimeMs)throw new Error('Favorites file changed during read');
+      return schema.parse(JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)));
     }finally{closeSync(fd);}
   }
   save(value:unknown):Favorites{

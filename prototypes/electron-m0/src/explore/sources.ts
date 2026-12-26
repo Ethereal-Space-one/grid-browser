@@ -7,18 +7,21 @@ const short = (n:number) => z.string().trim().min(1).max(n).regex(/^[^\r\n]+$/u)
 const direction = z.object({ label: short(36), query, sourceIds: z.array(z.number().int().positive()).min(1) }).strict();
 // Validate the response envelope as a whole, but judge each suggestion on its own.
 const directions = z.object({ directions: z.array(z.unknown()) }).strict();
+// Match the renderer's query compaction before comparing or returning branch directions.
+const compactQuery = (value:string) => value.trim().replace(/\s+/g,' ');
 
 export function parseDirections(raw:unknown, count:number, previous:string) {
-  const seen=new Set([previous.trim().toLowerCase()]);
+  const seen=new Set([compactQuery(previous).toLowerCase()]);
   const result: z.infer<typeof direction>[]=[];
   for(const item of directions.parse(raw).directions){
     const parsed=direction.safeParse(item);
     if(!parsed.success) continue;
     const d=parsed.data;
-    const key=d.query.toLowerCase();
+    const normalized=compactQuery(d.query);
+    const key=normalized.toLowerCase();
     if(seen.has(key) || d.sourceIds.some(i=>i>count)) continue;
     seen.add(key);
-    result.push({...d,sourceIds:[...new Set(d.sourceIds)].slice(0,3)});
+    result.push({...d,query:normalized,sourceIds:[...new Set(d.sourceIds)].slice(0,3)});
     if(result.length===3) break;
   }
   return result;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ExploreFavorites } from './favorites';
@@ -39,5 +39,28 @@ test('mixed legacy and precise round bookmarks persist and may share query text'
     assert.throws(()=>p.save({saved:[a,{...a,query:'另一个标签'}],pages:[]}));
     assert.throws(()=>p.save({saved:[{...a,roundId:'wrong'}],pages:[]}));
     assert.deepEqual(p.load({saved:[],pages:[]}),data);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('invalid UTF-8 favorites must not be accepted as replacement-character text or overwritten',()=>{
+  const dir=mkdtempSync(path.join(tmpdir(),'explore-favorites-invalid-'));
+  try{
+    const file=path.join(dir,'explore-favorites.json');
+    const malformed=Buffer.concat([Buffer.from('{"saved":["'),Buffer.from([0xff]),Buffer.from('"],"pages":[]}')]);
+    writeFileSync(file,malformed);
+    const p=new ExploreFavorites(dir,false);
+    assert.throws(()=>p.load({saved:['fallback'],pages:[]}));
+    assert.deepEqual(readFileSync(file),malformed);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('favorites reader does not follow a replaced profile file symlink',{skip:process.platform==='win32'},()=>{
+  const dir=mkdtempSync(path.join(tmpdir(),'explore-favorites-link-'));
+  try{
+    const target=path.join(dir,'unrelated.json'), file=path.join(dir,'explore-favorites.json');
+    const content=JSON.stringify({saved:['unrelated'],pages:[]});
+    writeFileSync(target,content);symlinkSync(target,file);
+    const p=new ExploreFavorites(dir,false);
+    assert.throws(()=>p.load({saved:['fallback'],pages:[]}));
+    assert.equal(readFileSync(target,'utf8'),content);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });

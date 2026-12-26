@@ -47,3 +47,11 @@ test('Search and model use separate secrets; model sees snippets only and never 
   assert.equal(requests[1].headers.get('Authorization'),'Bearer model-test');
   assert.doesNotMatch(JSON.stringify(requests[1].body),/不能发送|127\.0\.0\.1|search-test/);
 });
+
+test('Equivalent spacing cannot offer a duplicate search or hide a distinct branch',()=>{
+  const duplicate={...entry,query:'SQLite\t 备份恢复'};
+  const distinct={...entry,query:'SQLite  并发写入'};
+  const another={...entry,query:'SQLite 锁'};
+  const expected={...distinct,query:'SQLite 并发写入'};
+  assert.deepEqual(parseDirections({directions:[duplicate,distinct,{...distinct,query:'SQLite\n并发写入'},another]},1,'SQLite 备份恢复'),[expected,another]);
+});

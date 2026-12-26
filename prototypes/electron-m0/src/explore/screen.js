@@ -179,7 +179,7 @@ function popup(which){
 }
 function record(kind,key,title){
   if(!key)return;
-  const i=history.findIndex(h=>h.kind===kind&&h.key===key);
+  const i=history.findIndex(h=>h.kind===kind&&(kind==='query'?favoriteKey(h.key)===favoriteKey(key):h.key===key));
   if(i===0){if(history[0].title!==title){history[0].title=title;if(menu==='history')paintHistory();}return;}
   if(i>0)history.splice(i,1);
   history.unshift({kind,key,title});if(history.length>80)history.pop();
@@ -391,7 +391,7 @@ async function fetchRound(t,n){
   try{
     const hits=await api.search(n.id+'-s',n.query);
     if(!live())return;
-    n.hits=hits;n.searchedAt=Date.now();n.status='ready';if(startedIn===historyEpoch)record('query',n.query,n.query);sync(t,n);
+    n.hits=hits;n.searchedAt=Date.now();n.status='ready';if(startedIn===historyEpoch)record('query',roundBookmark(t,n),n.query+' · 标签 '+(tabs.indexOf(t)+1)+' · 第 '+([...t.rounds.values()].indexOf(n)+1)+' 轮 · '+new Date(n.searchedAt).toLocaleString());sync(t,n);
     if(!hits.length||(!cfg.model&&!cfg.sample))return;
     n.directionStatus='pending';sync(t,n);
     try{

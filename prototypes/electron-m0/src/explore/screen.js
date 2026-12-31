@@ -179,7 +179,7 @@ function popup(which){
 }
 function record(kind,key,title){
   if(!key)return;
-  const i=history.findIndex(h=>h.kind===kind&&h.key===key);
+  const i=history.findIndex(h=>h.kind===kind&&(kind==='query'?favoriteKey(h.key)===favoriteKey(key):h.key===key));
   if(i===0){if(history[0].title!==title){history[0].title=title;if(menu==='history')paintHistory();}return;}
   if(i>0)history.splice(i,1);
   history.unshift({kind,key,title});if(history.length>80)history.pop();
@@ -391,7 +391,7 @@ async function fetchRound(t,n){
   try{
     const hits=await api.search(n.id+'-s',n.query);
     if(!live())return;
-    n.hits=hits;n.searchedAt=Date.now();n.status='ready';if(startedIn===historyEpoch)record('query',n.query,n.query);sync(t,n);
+    n.hits=hits;n.searchedAt=Date.now();n.status='ready';if(startedIn===historyEpoch)record('query',roundBookmark(t,n),n.query+' · 标签 '+(tabs.indexOf(t)+1)+' · 第 '+([...t.rounds.values()].indexOf(n)+1)+' 轮 · '+new Date(n.searchedAt).toLocaleString());sync(t,n);
     if(!hits.length||(!cfg.model&&!cfg.sample))return;
     n.directionStatus='pending';sync(t,n);
     try{
@@ -584,7 +584,12 @@ $('command').onsubmit=async e=>{
     const r=await api.intent(v);
     if(t!==active||g!==pendingIntent)return;
     if(r.kind==='url')await openSource(r.url,'query');
-    else if(t.root&&t.root.query!==compact(r.query)){
+    else if(here()?.query===compact(r.query)){
+      // The composer already shows this exact round (including a refreshed
+      // round). Enter consumes the draft, not another provider request.
+      const current=here();
+      setTopDraft(t,current.query);change(t,current);
+    }else if(t.root&&t.root.query!==compact(r.query)){
       if([...compact(r.query)].length>128){flash('检索词最多 128 字。');return;}
       const next=makeTab();
       if(!next)return;
@@ -680,8 +685,10 @@ async function openSaved(item,allowSearch){
 }
 async function openVisit(url){
   const t=makeTab();if(!t)return;
-  await activate(t,false);
-  if(t===active)await openSource(url,'query');
+  const selection=activate(t,false), intent=pendingIntent;
+  await selection;
+  // A newer composer input or tab/round selection supersedes this delayed page open.
+  if(t===active&&intent===pendingIntent)await openSource(url,'query');
 }
 function entry(kind,title,fn,action){
   const b=button('',fn,'menu-row entry');

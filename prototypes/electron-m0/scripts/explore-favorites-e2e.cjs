@@ -6,7 +6,10 @@ if(!process.versions.electron){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'grid-favorites-test-'));
  try{
    let once;
-   for(const phase of ['add','navigate','remove','failure']){
+   for(const phase of ['add','navigate','remove','failure','corrupt']){
+     const favoriteFile=path.join(dir,'search-branches-preview','explore-sample-favorites.json');
+     const corrupt=Buffer.concat([Buffer.from('{"saved":["'),Buffer.from([0xff]),Buffer.from('"],"pages":[]}')]);
+     if(phase==='corrupt')fs.writeFileSync(favoriteFile,corrupt);
      const env={...process.env,GRID_EXPLORE_SAMPLE:'1',GRID_FAV_PROFILE:dir,GRID_FAV_PHASE:phase};
      for(const k of ['GRID_SEARCH_API_KEY','GRID_MODEL_API_KEY','DEEPSEEK_API_KEY','DeepSeek_ApiKeyN'])delete env[k];
      const flags=process.platform==='linux'?['--ozone-platform=headless','--disable-gpu']:[];
@@ -15,9 +18,10 @@ if(!process.versions.electron){
      const run=cp.spawnSync(require('electron'),[...flags,__filename],{env,stdio:'inherit',timeout:30000});
      if(old)fs.writeFileSync(file,old);
      if(run.error)throw run.error;
-     assert.equal(run.signal,['failure','navigate'].includes(phase)?null:'SIGKILL',phase);
-     if(['failure','navigate'].includes(phase))assert.equal(run.status,0);
+     assert.equal(run.signal,['failure','navigate','corrupt'].includes(phase)?null:'SIGKILL',phase);
+     if(['failure','navigate','corrupt'].includes(phase))assert.equal(run.status,0);
      const profile=path.join(dir,'search-branches-preview');
+     if(phase==='corrupt'){assert.deepEqual(fs.readFileSync(favoriteFile),corrupt);continue;}
      const disk=JSON.parse(fs.readFileSync(path.join(profile,'explore-sample-favorites.json'),'utf8'));
      if(phase==='add'){
        const workspace=JSON.parse(fs.readFileSync(path.join(profile,'explore-sample-workspace.json'),'utf8'));
@@ -47,6 +51,18 @@ if(!process.versions.electron){
    await until(()=>run('!document.querySelector("#query").disabled'),'ready');
    assert.equal(searches,0);
    const phase=process.env.GRID_FAV_PHASE;
+   if(phase==='corrupt'){
+     await click('favorites');
+     assert.match(await run('document.querySelector("#saved-list").textContent'),/收藏暂不可用/);
+     await click('favorites');
+     await click('add');
+     await run('(()=>{const f=document.querySelector("#query");f.value='+JSON.stringify(sample)+';f.dispatchEvent(new Event("input"));f.form.requestSubmit();return true;})()');
+     await until(()=>run('document.querySelectorAll("#sources li").length===4'),'ordinary search survives corrupted favorites');
+     await click('favorites');
+     assert.equal(await run('document.querySelector("#save").disabled'),true);
+     assert.equal(saves,0);
+     app.exit(0);return;
+   }
    if(phase==='navigate'){
      const read=()=>JSON.parse(fs.readFileSync(path.join(process.env.GRID_FAV_PROFILE,'search-branches-preview','explore-sample-workspace.json'),'utf8'));
      const original=read().active;

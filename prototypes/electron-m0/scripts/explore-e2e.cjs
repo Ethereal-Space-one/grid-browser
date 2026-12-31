@@ -83,6 +83,16 @@ app.whenReady().then(async()=>{
   await click('dir-0');
   await until(async()=>await size(2)&&pending.length===1,'one-click branch');
   assert.deepEqual(calls,[root,'SQLite PostgreSQL 并发写入 官方文档']);
+  // The composer shows the current child, even while its model request is
+  // pending. An unchanged Enter must neither create a tab nor search again.
+  const child=await getQuery();
+  await run('document.getElementById("query").focus();true');
+  await input('query',child,'command');
+  await until(()=>run('document.activeElement.id==="title"'),'same child remains focused');
+  assert.equal(await run('document.querySelectorAll(".tab-item").length'),1);
+  assert.equal(await getQuery(),child);
+  assert.deepEqual(calls,[root,child]);
+  assert.equal(pending.length,1,'unchanged Enter does not restart organization');
   await click('add');
   await until(()=>run('document.getElementById("stage").inert&&document.activeElement.id==="query"'),'new tab starts blank');
   await input('query','PostgreSQL 备份 手册','command');

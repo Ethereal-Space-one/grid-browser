@@ -685,8 +685,10 @@ async function openSaved(item,allowSearch){
 }
 async function openVisit(url){
   const t=makeTab();if(!t)return;
-  await activate(t,false);
-  if(t===active)await openSource(url,'query');
+  const selection=activate(t,false), intent=pendingIntent;
+  await selection;
+  // A newer composer input or tab/round selection supersedes this delayed page open.
+  if(t===active&&intent===pendingIntent)await openSource(url,'query');
 }
 function entry(kind,title,fn,action){
   const b=button('',fn,'menu-row entry');
